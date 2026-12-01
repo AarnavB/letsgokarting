@@ -1,0 +1,48 @@
+import type { Pose3, Vec3, WheelCorner, WheelSet } from "./primitives";
+export interface InputCommand {
+  readonly steering: number;
+  readonly throttle: number;
+  readonly brake: number;
+}
+export interface EngineTelemetry {
+  readonly rpm: number;
+  readonly torqueNm: number;
+  readonly throttle: number;
+  readonly gear: number;
+  readonly clutchSlipRpm: number;
+}
+export interface WheelTelemetry {
+  readonly corner: WheelCorner;
+  readonly inContact: boolean;
+  readonly normalLoadN: number;
+  readonly angularVelocityRadPerS: number;
+  readonly steerAngleRad: number;
+  readonly longitudinalSlipRatio: number;
+  readonly slipAngleRad: number;
+  readonly longitudinalForceN: number;
+  readonly lateralForceN: number;
+  readonly temperatureC: number;
+}
+export interface VehicleTelemetry {
+  readonly tick: number;
+  readonly simulationTimeS: number;
+  readonly speedMps: number;
+  readonly velocityWorldMps: Vec3;
+  readonly accelerationWorldMps2: Vec3;
+  readonly yawRateRadPerS: number;
+  readonly longitudinalG: number;
+  readonly lateralG: number;
+  readonly engine: EngineTelemetry;
+  readonly wheels: WheelSet<WheelTelemetry>;
+}
+export interface WheelRenderPose {
+  readonly pose: Pose3;
+  readonly spinAngleRad: number;
+}
+export interface SimulationSnapshot {
+  readonly tick: number;
+  readonly simulationTimeS: number;
+  readonly chassisPose: Pose3;
+  readonly wheels: WheelSet<WheelRenderPose>;
+  readonly telemetry: VehicleTelemetry;
+}
