@@ -24,10 +24,10 @@ This work is isolated on the docs/simulator-architecture branch. The default bra
 
 The repository is organized around two primary runtime boundaries:
 
-1. **sim-core** — a framework-independent TypeScript package that owns simulation time, vehicle state, Rapier world interaction, vehicle dynamics, track queries, and telemetry production.
+1. **simulation** — a framework-independent TypeScript package that owns simulation time, vehicle state, Rapier world interaction, vehicle dynamics, track queries, and telemetry production.
 2. **web app** — the browser application that owns React screens, input devices, Three.js rendering, camera presentation, HUD, menus, and session orchestration.
 
-The sim-core package may depend on Rapier and pure TypeScript utilities. It must not depend on React, the DOM, Three.js, browser storage, or UI state libraries. The web app may depend on sim-core, Three.js, React, and browser APIs. Data crosses the boundary through typed commands and immutable snapshots.
+The simulation package may depend on Rapier and pure TypeScript utilities. It must not depend on React, the DOM, Three.js, browser storage, or UI state libraries. The web app may depend on simulation, Three.js, React, and browser APIs. Data crosses the boundary through typed commands and immutable snapshots.
 
     Browser / React application
       ├─ App shell and session flow
@@ -37,7 +37,7 @@ The sim-core package may depend on Rapier and pure TypeScript utilities. It must
       └─ Simulation adapter
               │ commands in / snapshots out
               ▼
-    Framework-independent sim-core
+    Framework-independent simulation
       ├─ Fixed-step simulation coordinator
       ├─ Rapier world adapter
       ├─ Vehicle dynamics
@@ -51,19 +51,19 @@ The sim-core package may depend on Rapier and pure TypeScript utilities. It must
 ### Dependency direction
 
 Allowed:
-- web app → sim-core contracts and public API
+- web app → simulation contracts and public API
 - web app → Three.js and React
-- sim-core → Rapier and pure TypeScript modules
+- simulation → Rapier and pure TypeScript modules
 - tests → individual modules under test
 
 Disallowed:
-- sim-core → React, Three.js, DOM, browser globals, or components
+- simulation → React, Three.js, DOM, browser globals, or components
 - vehicle models → HUD or renderer modules
 - renderer → direct mutation of Rapier bodies or vehicle state
 - HUD → direct polling of Rapier objects
 - track visuals and track collision → independently authored conflicting road geometry
 
-The public API should be narrow. The web app creates a simulation session, submits input commands, advances it through the frame scheduler, and reads snapshots. Internal physics objects remain private to sim-core.
+The public API should be narrow. The web app creates a simulation session, submits input commands, advances it through the frame scheduler, and reads snapshots. Internal physics objects remain private to simulation.
 
 ## 4. System responsibilities
 
@@ -142,7 +142,7 @@ The track pipeline should:
 3. Generate or load the render road mesh and corresponding collision geometry from the same source.
 4. Build surface/material lookup data for tyre grip and rolling resistance.
 5. Construct timing gates and sector boundaries in the same track coordinate system.
-6. Expose track projection and surface queries to sim-core.
+6. Expose track projection and surface queries to simulation.
 
 A track surface definition carries physical coefficients such as grip and rolling-resistance scales separately from its visual material. Curbs, runoff, barriers, and decorative meshes can be added as explicit track features. Do not use visual-only triangles as a substitute for the physical road surface.
 
@@ -162,7 +162,7 @@ The renderer may keep references to Three.js objects, but not to mutable vehicle
 
 ### 4.6 Input and UI systems
 
-The browser input layer normalizes keyboard and gamepad state into a small command: steering [-1, 1], throttle [0, 1], brake [0, 1], and optional auxiliary controls. Device-specific logic stays outside sim-core.
+The browser input layer normalizes keyboard and gamepad state into a small command: steering [-1, 1], throttle [0, 1], brake [0, 1], and optional auxiliary controls. Device-specific logic stays outside simulation.
 
 React owns:
 - Main menu and kart/track selection.
@@ -185,7 +185,7 @@ The one-way data flow is:
     Web Simulation Adapter
           │ command latched at tick boundary
           ▼
-    sim-core fixed-step coordinator
+    simulation fixed-step coordinator
           │ Rapier + vehicle + track systems
           ├──────────────────┐
           ▼                  ▼
@@ -208,7 +208,7 @@ This protocol also creates a future worker boundary: commands can be sent to a w
 
 ## 6. Target project structure
 
-The following is the intended structure as modules are introduced. This architecture stage creates the core contracts under packages/sim-core; the remaining directories are a roadmap, not empty placeholder implementations.
+The following is the intended structure as modules are introduced. This architecture stage creates the core contracts under packages/simulation; the remaining directories are a roadmap, not empty placeholder implementations.
 
     .
     ├── apps/
@@ -217,7 +217,7 @@ The following is the intended structure as modules are introduced. This architec
     │       └── src/
     │           ├── app/                 # React bootstrap and route/session shell
     │           ├── input/               # Keyboard and gamepad adapters
-    │           ├── integration/         # sim-core lifecycle and snapshot adapters
+    │           ├── integration/         # simulation lifecycle and snapshot adapters
     │           ├── rendering/
     │           │   ├── scene/           # Three.js scene setup and render loop
     │           │   ├── camera/          # First-person cockpit camera
@@ -229,7 +229,7 @@ The following is the intended structure as modules are introduced. This architec
     │           │   └── session/
     │           └── assets/              # UI-only assets and asset manifests
     ├── packages/
-    │   └── sim-core/
+    │   └── simulation/
     │       ├── src/
     │       │   ├── contracts/           # Public data contracts (created now)
     │       │   ├── clock/               # Fixed-step accumulator and scheduler
@@ -260,7 +260,7 @@ Keep the public contracts small and stable. Internal modules should not all be r
 
 ## 7. TypeScript contracts
 
-The initial contract files live in packages/sim-core/src/contracts. They define data exchanged between systems, not physics algorithms. Distances are meters, time is seconds, angles are radians, angular speed is radians/second, forces are newtons, torque is newton-meters, and temperatures are Celsius unless a field states otherwise. The world coordinate system is right-handed with Y up.
+The initial contract files live in packages/simulation/src/contracts. They define data exchanged between systems, not physics algorithms. Distances are meters, time is seconds, angles are radians, angular speed is radians/second, forces are newtons, torque is newton-meters, and temperatures are Celsius unless a field states otherwise. The world coordinate system is right-handed with Y up.
 
 The contracts are intentionally data-only. Runtime validation of imported kart and track definitions should be added when loaders are implemented.
 
@@ -271,7 +271,7 @@ The contracts are intentionally data-only. Runtime validation of imported kart a
 
 ## 8. Testing and quality strategy
 
-Vitest is the test runner. The majority of sim-core tests should be pure Node-compatible tests and must not require a browser or WebGL.
+Vitest is the test runner. The majority of simulation tests should be pure Node-compatible tests and must not require a browser or WebGL.
 
 Planned test groups:
 - **Math and steering:** left/right Ackermann angles, straight-ahead limits, turn-direction symmetry, and geometry edge cases.
@@ -299,7 +299,7 @@ The eventual GitHub Actions workflow should install dependencies from the commit
 - Add npm workspace/package manifests, TypeScript configuration, Vite React entry point, and Vitest configuration.
 - Add the web shell and an empty Three.js scene lifecycle.
 - Add local scripts and GitHub Actions for typecheck, tests, and build.
-- Keep sim-core importable and free of React/Three.js dependencies.
+- Keep simulation importable and free of React/Three.js dependencies.
 
 ### Stage 2 — Deterministic simulation foundation
 - Initialize Rapier and create a fixed-step world coordinator.
@@ -346,7 +346,7 @@ The eventual GitHub Actions workflow should install dependencies from the commit
 
 | Decision | Rationale |
 |---|---|
-| Separate sim-core package | Enforces independence from React and Three.js and keeps physics unit-testable. |
+| Separate simulation package | Enforces independence from React and Three.js and keeps physics unit-testable. |
 | Rapier as rigid-body/collision foundation | Provides robust integration and queries while custom kart behavior remains explicit. |
 | Custom per-wheel tyre forces | Necessary for individual slip, load, temperature, and combined-force behavior. |
 | 120 Hz fixed timestep | A clear initial simulation frequency independent of display refresh; validate with stability tests and performance profiling. |
@@ -362,3 +362,14 @@ The eventual GitHub Actions workflow should install dependencies from the commit
 This architecture change adds documentation and compile-time data contracts only. It does not create a running game, physics approximation, demo track, placeholder vehicle, UI, installed dependencies, or deployment configuration.
 
 The next implementation stage should bootstrap the workspace and test harness, then build the fixed-step Rapier foundation. Do not start tyre-force or powertrain tuning until the fixed-step loop, contact-query conventions, coordinate system, units, and snapshot protocol are validated.
+
+
+## 12. Stage 2 workspace implementation
+
+The workspace bootstrap introduces the runtime package as `@letsgokarting/simulation` under `packages/simulation`, following the frontend/simulation boundary in this document. The earlier design label `sim-core` is superseded by this package name and path.
+
+The package exports typed vehicle, track, input, telemetry, and render contracts plus a versioned `SimulationPort` protocol. It has no React, DOM, Three.js, or UI dependencies. Rapier is declared as a simulation-package dependency for the future physics implementation, but is not initialized or used in this stage.
+
+The `apps/web` workspace contains the React shell, navigation state, rendering placeholder, and a frontend-facing type-only integration boundary. No renderer or simulation runtime is implemented yet. The workspace also includes strict TypeScript project references, Vitest projects for Node and jsdom tests, ESLint, Prettier, and GitHub Actions CI.
+
+This stage deliberately adds no vehicle dynamics, tyre forces, steering calculations, track physics, or fake simulation implementation.

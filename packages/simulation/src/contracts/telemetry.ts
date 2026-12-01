@@ -1,9 +1,13 @@
 import type { Pose3, Vec3, WheelCorner, WheelSet } from "./primitives";
+
 export interface InputCommand {
+  /** Normalized steering request in [-1, 1]. */
   readonly steering: number;
+  /** Normalized pedal requests in [0, 1]. */
   readonly throttle: number;
   readonly brake: number;
 }
+
 export interface EngineTelemetry {
   readonly rpm: number;
   readonly torqueNm: number;
@@ -11,6 +15,7 @@ export interface EngineTelemetry {
   readonly gear: number;
   readonly clutchSlipRpm: number;
 }
+
 export interface WheelTelemetry {
   readonly corner: WheelCorner;
   readonly inContact: boolean;
@@ -23,6 +28,7 @@ export interface WheelTelemetry {
   readonly lateralForceN: number;
   readonly temperatureC: number;
 }
+
 export interface VehicleTelemetry {
   readonly tick: number;
   readonly simulationTimeS: number;
@@ -35,10 +41,12 @@ export interface VehicleTelemetry {
   readonly engine: EngineTelemetry;
   readonly wheels: WheelSet<WheelTelemetry>;
 }
+
 export interface WheelRenderPose {
   readonly pose: Pose3;
   readonly spinAngleRad: number;
 }
+
 export interface SimulationSnapshot {
   readonly tick: number;
   readonly simulationTimeS: number;
