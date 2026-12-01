@@ -1,0 +1,364 @@
+# Simulator Architecture
+
+**Status:** Architecture baseline  
+**Scope:** Documentation and compile-time data contracts only. No runtime physics or game loop is implemented in this change.
+
+## 1. Repository assessment
+
+The repository was inspected before changes. The default branch is main and initially contained only a minimal README and the initial commit. There was no application code, package manifest, build configuration, test configuration, asset pipeline, or existing behavior to refactor.
+
+This work is isolated on the docs/simulator-architecture branch. The default branch remains unchanged.
+
+## 2. Guiding constraints
+
+- React must not be imported by the simulation core.
+- Three.js must not own, calculate, or mutate authoritative physics state.
+- Rapier provides rigid-body integration, collision detection, ray casts, and contact queries. Kart-specific steering, wheel, tyre, drivetrain, and thermal behavior are explicit simulator systems.
+- Physics advances only in fixed-size steps. Rendering interpolates between completed physics states.
+- Track collision and track visuals must be generated from one validated track source, not maintained as unrelated approximations.
+- Core simulation behavior must be testable in Vitest without a browser, React, or WebGL.
+- No paid service or proprietary runtime dependency is required.
+- Tests run locally and in GitHub Actions. Vercel is explicitly out of scope for tooling, previews, testing, and automation.
+
+## 3. High-level architecture
+
+The repository is organized around two primary runtime boundaries:
+
+1. **sim-core** — a framework-independent TypeScript package that owns simulation time, vehicle state, Rapier world interaction, vehicle dynamics, track queries, and telemetry production.
+2. **web app** — the browser application that owns React screens, input devices, Three.js rendering, camera presentation, HUD, menus, and session orchestration.
+
+The sim-core package may depend on Rapier and pure TypeScript utilities. It must not depend on React, the DOM, Three.js, browser storage, or UI state libraries. The web app may depend on sim-core, Three.js, React, and browser APIs. Data crosses the boundary through typed commands and immutable snapshots.
+
+    Browser / React application
+      ├─ App shell and session flow
+      ├─ Input adapters (keyboard / gamepad)
+      ├─ Three.js renderer and first-person camera
+      ├─ HUD and menus
+      └─ Simulation adapter
+              │ commands in / snapshots out
+              ▼
+    Framework-independent sim-core
+      ├─ Fixed-step simulation coordinator
+      ├─ Rapier world adapter
+      ├─ Vehicle dynamics
+      │    ├─ Ackermann steering geometry
+      │    ├─ Four independent wheel/tyre states
+      │    ├─ Tyre force and temperature models
+      │    └─ Engine, clutch, gearbox, rear axle
+      ├─ Track geometry and surface queries
+      └─ Telemetry and session timing
+
+### Dependency direction
+
+Allowed:
+- web app → sim-core contracts and public API
+- web app → Three.js and React
+- sim-core → Rapier and pure TypeScript modules
+- tests → individual modules under test
+
+Disallowed:
+- sim-core → React, Three.js, DOM, browser globals, or components
+- vehicle models → HUD or renderer modules
+- renderer → direct mutation of Rapier bodies or vehicle state
+- HUD → direct polling of Rapier objects
+- track visuals and track collision → independently authored conflicting road geometry
+
+The public API should be narrow. The web app creates a simulation session, submits input commands, advances it through the frame scheduler, and reads snapshots. Internal physics objects remain private to sim-core.
+
+## 4. System responsibilities
+
+### 4.1 Simulation coordinator and clock
+
+The coordinator owns the fixed-step accumulator and defines the order of work within a tick. It must not know about React or render objects.
+
+Recommended initial configuration:
+- Fixed physics timestep: 1/120 second (120 Hz).
+- Rapier timestep: exactly the same fixed duration.
+- Rendering: requestAnimationFrame at display refresh rate.
+- Interpolation: linear interpolation for positions and spherical interpolation for rotations, using the accumulator fraction between the previous and current completed physics states.
+- Input: sample device state in the browser layer and latch a normalized command for the next physics tick.
+- Background tabs: pause or suspend simulation while the document is hidden, then reset wall-clock accumulation on resume rather than simulating a large hidden-time catch-up.
+
+Per rendered frame:
+1. Read elapsed wall-clock time and add the clamped frame delta to the accumulator.
+2. While at least one fixed step remains, consume the input command for that tick and run one complete simulation tick.
+3. Preserve the previous and current completed snapshots.
+4. Compute interpolation alpha as accumulator / fixed timestep.
+5. Render interpolated presentation transforms. Never write interpolated values back into physics.
+6. Publish the latest telemetry through a lower-frequency presentation adapter.
+
+Do not vary the physics timestep to match frame rate. Avoid silently skipping physics steps to make a slow frame appear caught up; record simulation overload and keep the stepping policy observable. A future worker-based simulation may use the same command/snapshot protocol, but the first implementation should remain single-threaded until profiling demonstrates a need.
+
+### 4.2 Physics system
+
+Rapier is the rigid-body and collision foundation, not a complete kart vehicle model.
+
+Responsibilities:
+- Initialize Rapier's browser-compatible WASM runtime before creating a world.
+- Own the Rapier world, chassis rigid body, collision shapes, and physical track colliders.
+- Query each wheel's contact point and surface normal using a suspension/contact ray or shape query.
+- Apply forces and torques at the individual wheel contact points.
+- Resolve chassis collisions and other rigid-body interactions.
+- Expose only simulator-owned state snapshots, not raw Rapier handles, to rendering or UI.
+
+The kart dynamics layer computes wheel forces. The physics adapter applies those forces to the chassis body at their corresponding contact points, preserving correct moment arms and load transfer effects. Rapier integrates the resulting rigid-body motion while tyre behavior remains explicit and testable.
+
+### 4.3 Vehicle and wheel dynamics
+
+Each kart has one chassis body and four separately modeled wheel/tyre states. Every wheel has its own contact result, angular speed, steering angle, normal load, slip ratio, slip angle, longitudinal and lateral force, and tyre temperature.
+
+**Ackermann steering**
+
+The steering system converts normalized steering input to a central road-wheel angle and then calculates separate inside and outside front-wheel angles from wheelbase and front track width. For a turn radius R at the rear axle center and wheelbase L:
+
+- inner angle = atan(L / (R - frontTrack/2))
+- outer angle = atan(L / (R + frontTrack/2))
+
+The left/right assignment changes with steering direction. Straight-ahead and very-small-angle cases must be handled without division instability. Ackermann geometry should be a pure function with unit tests. The configured Ackermann factor permits measured steering systems to be represented between ideal Ackermann and parallel steering.
+
+**Tyre model**
+
+Use an explicit brush/Fiala-style tyre force model as the first physically grounded implementation. It must consume per-wheel normal load, longitudinal slip, slip angle, surface grip, and tyre configuration. Combined longitudinal and lateral demand must be limited by a combined-friction envelope; independent unlimited force curves are not acceptable.
+
+The model returns forces and derived slip/force telemetry. It must not be replaced with a constant-force or arcade placeholder.
+
+**Tyre temperature**
+
+Each wheel owns an independent temperature state. Temperature changes from slip work and rolling losses, then cools toward ambient/track temperature. The configured operating window influences available grip. Temperature must be integrated in simulation time, not advanced once per rendered frame. Initial coefficients are configuration data and will require calibration against reference behavior.
+
+**Engine and transmission**
+
+Keep the powertrain as a separate subsystem. Model engine angular speed, torque curve, throttle response, rotational inertia, drag/friction, clutch engagement/slip, gear selection, gear ratios, final drive, and delivered axle torque. Rear-wheel drive and a locked live rear axle are the natural first kart configuration; make the configuration explicit so other drivetrains do not require rewriting the vehicle coordinator.
+
+Wheel rotational dynamics must account for drive torque, brake torque, tyre reaction torque, and wheel inertia. Engine RPM must be coupled to vehicle speed through the selected ratio and clutch state, not assigned directly from speed.
+
+### 4.4 Track system
+
+A track definition is versioned, declarative data. It describes the centerline, left/right road width, banking/elevation, surface identifiers, timing gates, sectors, and spawn locations.
+
+The track pipeline should:
+1. Validate track data and references to surface definitions.
+2. Sample the centerline into consistent road geometry.
+3. Generate or load the render road mesh and corresponding collision geometry from the same source.
+4. Build surface/material lookup data for tyre grip and rolling resistance.
+5. Construct timing gates and sector boundaries in the same track coordinate system.
+6. Expose track projection and surface queries to sim-core.
+
+A track surface definition carries physical coefficients such as grip and rolling-resistance scales separately from its visual material. Curbs, runoff, barriers, and decorative meshes can be added as explicit track features. Do not use visual-only triangles as a substitute for the physical road surface.
+
+For scanned or mesh-authored circuits, the later asset pipeline can support a visual GLB plus a validated collision mesh and metadata. The road collision mesh and visual road mesh must share a versioned asset manifest and alignment checks.
+
+### 4.5 Rendering and camera system
+
+Three.js owns presentation only:
+- Create and dispose of the renderer, scene, lights, environment, track visuals, kart meshes, and wheel meshes.
+- Read previous/current simulation snapshots and interpolate chassis and wheel presentation transforms.
+- Apply steering and wheel spin to visual nodes using snapshot data.
+- Position the first-person camera from a cockpit/driver-eye transform attached to the kart's interpolated pose.
+- Add presentation-only camera effects such as restrained vibration, smoothing, and FOV response. These must never feed back into physics.
+- Render track visuals using the same track asset version as the physical world.
+
+The renderer may keep references to Three.js objects, but not to mutable vehicle dynamics objects or Rapier bodies. A rendering adapter translates typed snapshots into scene transforms.
+
+### 4.6 Input and UI systems
+
+The browser input layer normalizes keyboard and gamepad state into a small command: steering [-1, 1], throttle [0, 1], brake [0, 1], and optional auxiliary controls. Device-specific logic stays outside sim-core.
+
+React owns:
+- Main menu and kart/track selection.
+- Practice and time-trial setup.
+- Pause and session lifecycle controls.
+- HUD layout and accessible controls.
+- Display of session state, lap times, driving metrics, and warnings.
+
+React must not render at the physics tick rate. Keep high-frequency snapshots in a mutable adapter or external snapshot source, and expose a throttled immutable HUD view through React's useSyncExternalStore (or an equivalently small adapter). A 10–20 Hz HUD update is a sensible starting point; camera and wheel visual transforms can still update every render frame.
+
+Practice and time-trial rules live in a session layer. Lap detection and timing should be driven by simulation/track gate crossings, not by UI timers.
+
+## 5. Physics-to-renderer and physics-to-HUD communication
+
+The one-way data flow is:
+
+    Keyboard / Gamepad
+          │ normalized InputCommand
+          ▼
+    Web Simulation Adapter
+          │ command latched at tick boundary
+          ▼
+    sim-core fixed-step coordinator
+          │ Rapier + vehicle + track systems
+          ├──────────────────┐
+          ▼                  ▼
+    Previous/current      Immutable telemetry
+    simulation snapshots      snapshot
+          │                  │
+          ▼                  ▼
+    Three.js interpolation  HUD snapshot adapter
+          │                  │
+          ▼                  ▼
+    Canvas render           React subscription
+
+The physics tick produces a completed SimulationSnapshot. It contains the chassis pose, per-wheel presentation poses, and immutable telemetry for the same simulation tick. The coordinator retains the previous and current snapshots.
+
+The renderer receives an interpolation alpha and derives presentation-only transforms between those two snapshots. Position is lerped; orientation is slerped. Wheel spin angles should use wrapped-angle-safe interpolation.
+
+The HUD adapter reads the newest completed telemetry snapshot and publishes a lower-rate view. It should avoid allocating large objects on every physics tick. A ring buffer or reusable snapshot storage can be introduced if profiling shows allocation pressure.
+
+This protocol also creates a future worker boundary: commands can be sent to a worker and snapshots returned without changing React or Three.js contracts. Worker migration is not part of the first implementation.
+
+## 6. Target project structure
+
+The following is the intended structure as modules are introduced. This architecture stage creates the core contracts under packages/sim-core; the remaining directories are a roadmap, not empty placeholder implementations.
+
+    .
+    ├── apps/
+    │   └── web/
+    │       ├── index.html
+    │       └── src/
+    │           ├── app/                 # React bootstrap and route/session shell
+    │           ├── input/               # Keyboard and gamepad adapters
+    │           ├── integration/         # sim-core lifecycle and snapshot adapters
+    │           ├── rendering/
+    │           │   ├── scene/           # Three.js scene setup and render loop
+    │           │   ├── camera/          # First-person cockpit camera
+    │           │   ├── vehicles/        # Kart and wheel visual bindings
+    │           │   └── tracks/          # Track meshes, environment, materials
+    │           ├── ui/
+    │           │   ├── hud/
+    │           │   ├── menus/
+    │           │   └── session/
+    │           └── assets/              # UI-only assets and asset manifests
+    ├── packages/
+    │   └── sim-core/
+    │       ├── src/
+    │       │   ├── contracts/           # Public data contracts (created now)
+    │       │   ├── clock/               # Fixed-step accumulator and scheduler
+    │       │   ├── physics/             # Rapier world and contact-query adapter
+    │       │   ├── vehicle/
+    │       │   │   ├── steering/        # Ackermann geometry
+    │       │   │   ├── wheels/          # Wheel state and contact kinematics
+    │       │   │   ├── tyres/           # Tyre forces and thermal model
+    │       │   │   └── powertrain/      # Engine, clutch, gearbox, axle
+    │       │   ├── tracks/              # Track validation, projection, surfaces
+    │       │   ├── telemetry/           # Snapshot production and session metrics
+    │       │   └── index.ts             # Deliberate public API
+    │       └── tests/
+    │           ├── unit/
+    │           └── integration/
+    ├── public/
+    │   └── assets/                      # Shared track and kart runtime assets
+    ├── docs/
+    ├── .github/
+    │   └── workflows/                   # Local/GitHub Actions checks only
+    ├── ARCHITECTURE.md
+    ├── README.md
+    ├── package.json                     # Workspace scripts and package manager
+    ├── tsconfig.base.json
+    └── vitest.workspace.ts
+
+Keep the public contracts small and stable. Internal modules should not all be re-exported from the package root.
+
+## 7. TypeScript contracts
+
+The initial contract files live in packages/sim-core/src/contracts. They define data exchanged between systems, not physics algorithms. Distances are meters, time is seconds, angles are radians, angular speed is radians/second, forces are newtons, torque is newton-meters, and temperatures are Celsius unless a field states otherwise. The world coordinate system is right-handed with Y up.
+
+The contracts are intentionally data-only. Runtime validation of imported kart and track definitions should be added when loaders are implemented.
+
+- primitives.ts defines vector, quaternion, pose, and wheel-corner shapes.
+- vehicle.ts defines kart dimensions, steering, wheel/tyre, engine, and transmission configuration.
+- track.ts defines track centerline, surface, timing gate, sector, and spawn data.
+- telemetry.ts defines normalized input, per-wheel telemetry, vehicle telemetry, and render snapshots.
+
+## 8. Testing and quality strategy
+
+Vitest is the test runner. The majority of sim-core tests should be pure Node-compatible tests and must not require a browser or WebGL.
+
+Planned test groups:
+- **Math and steering:** left/right Ackermann angles, straight-ahead limits, turn-direction symmetry, and geometry edge cases.
+- **Tyres:** force sign, low-slip behavior, peak/combined-slip limits, load sensitivity, and temperature-dependent grip.
+- **Thermal model:** heating under slip, cooling without slip, and stable integration across fixed timesteps.
+- **Powertrain:** torque-curve lookup, RPM limits, clutch engagement, gear-ratio behavior, and axle torque conservation.
+- **Physics integration:** fixed-step stability, contact query behavior, chassis response, and collision handling.
+- **Tracks:** malformed data rejection, surface lookup, track projection, timing gate direction, and sector crossing.
+- **Session timing:** lap completion, invalid/reverse crossings, and best/last lap bookkeeping.
+- **Regression scenarios:** deterministic inputs and fixed configurations with bounded tolerances for speed, yaw response, braking distance, and lap-time behavior.
+
+Use unit tests for individual equations and integration tests for a complete kart/world tick. Avoid exact floating-point equality for physics outputs; assert physically meaningful tolerances. Add benchmark scenarios before optimizing.
+
+The eventual GitHub Actions workflow should install dependencies from the committed lockfile and run type checking, Vitest, and a production build. The same commands must be runnable locally. There must be no Vercel actions, secrets, APIs, deployment previews, or verification steps.
+
+## 9. Incremental development roadmap
+
+### Stage 0 — Architecture baseline (this change)
+- Inspect the repository and record its starting state.
+- Establish package boundaries and the target folder layout.
+- Define vehicle, track, input, and telemetry contracts.
+- Record fixed-step, interpolation, and system communication decisions.
+
+### Stage 1 — Workspace and application shell
+- Add npm workspace/package manifests, TypeScript configuration, Vite React entry point, and Vitest configuration.
+- Add the web shell and an empty Three.js scene lifecycle.
+- Add local scripts and GitHub Actions for typecheck, tests, and build.
+- Keep sim-core importable and free of React/Three.js dependencies.
+
+### Stage 2 — Deterministic simulation foundation
+- Initialize Rapier and create a fixed-step world coordinator.
+- Add the chassis body, track ground collision, input latching, and snapshot production.
+- Test timestep behavior and basic collision integration before adding tyre complexity.
+
+### Stage 3 — Vehicle kinematics and four-wheel dynamics
+- Add wheel contact queries and four separate wheel states.
+- Implement and test Ackermann steering geometry.
+- Add per-wheel slip kinematics and a brush/Fiala tyre force model.
+- Apply tyre forces at contact points and validate braking/cornering behavior.
+
+### Stage 4 — Powertrain and tyre thermal behavior
+- Implement engine torque curve, rotational inertia, clutch, gearbox, final drive, and rear axle.
+- Implement independent tyre temperature integration and temperature/grip coupling.
+- Add deterministic powertrain and thermal regression tests.
+
+### Stage 5 — Kart definitions and selection
+- Add validated kart configuration loading and at least two meaningfully distinct kart setups.
+- Tune mass, geometry, tyre, engine, and gearing from documented configuration data rather than conditionals in physics code.
+
+### Stage 6 — Track pipeline
+- Implement versioned track definitions, geometry sampling, collision generation, material lookup, spawn points, sectors, and timing gates.
+- Add a first test circuit and a second track with meaningfully different geometry/surface characteristics.
+- Verify render/physics alignment.
+
+### Stage 7 — Rendering and driving camera
+- Bind simulation snapshots to Three.js kart and wheel visuals.
+- Implement the first-person cockpit camera and presentation effects.
+- Validate high-refresh rendering against fixed-rate simulation.
+
+### Stage 8 — HUD and session modes
+- Add the minimal racing HUD and responsive menus.
+- Implement Practice and Time Trial session rules, lap timing, sectors, pause/reset, and best-lap persistence.
+- Ensure React updates are decoupled from the physics tick.
+
+### Stage 9 — Calibration, performance, and release readiness
+- Tune vehicle and tyre parameters against reference measurements.
+- Add regression scenarios for representative tracks and kart setups.
+- Profile long sessions, memory, physics cost, and rendering cost.
+- Consider worker execution only if measured main-thread pressure warrants it.
+
+## 10. Architecture decisions
+
+| Decision | Rationale |
+|---|---|
+| Separate sim-core package | Enforces independence from React and Three.js and keeps physics unit-testable. |
+| Rapier as rigid-body/collision foundation | Provides robust integration and queries while custom kart behavior remains explicit. |
+| Custom per-wheel tyre forces | Necessary for individual slip, load, temperature, and combined-force behavior. |
+| 120 Hz fixed timestep | A clear initial simulation frequency independent of display refresh; validate with stability tests and performance profiling. |
+| Snapshot interpolation | Smooth display-rate rendering without changing authoritative physics state. |
+| Single source for track geometry | Keeps visuals, collision, surface grip, and timing aligned. |
+| Typed, data-driven kart/track definitions | Makes vehicle and track selection scalable without embedding tuning values in algorithms. |
+| React subscribes to reduced-rate telemetry | Prevents UI reconciliation from running at physics frequency. |
+| Single-threaded first implementation | Simplifies determinism and debugging; preserve a worker-ready message boundary for later. |
+| Local and GitHub Actions validation only | Honors the repository's explicit Vercel restriction. |
+
+## 11. Scope of this change and next step
+
+This architecture change adds documentation and compile-time data contracts only. It does not create a running game, physics approximation, demo track, placeholder vehicle, UI, installed dependencies, or deployment configuration.
+
+The next implementation stage should bootstrap the workspace and test harness, then build the fixed-step Rapier foundation. Do not start tyre-force or powertrain tuning until the fixed-step loop, contact-query conventions, coordinate system, units, and snapshot protocol are validated.
