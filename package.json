@@ -1,0 +1,39 @@
+{
+  "name": "letsgokarting",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.2",
+    "npm": ">=10.9.0"
+  },
+  "workspaces": [
+    "apps/web",
+    "packages/simulation"
+  ],
+  "scripts": {
+    "predev": "npm run build --workspace @letsgokarting/simulation",
+    "dev": "npm run dev --workspace @letsgokarting/web",
+    "build": "npm run build --workspace @letsgokarting/simulation && npm run build --workspace @letsgokarting/web",
+    "pretest": "npm run build --workspace @letsgokarting/simulation",
+    "test": "vitest run --config vitest.config.ts",
+    "test:watch": "vitest --config vitest.config.ts",
+    "lint": "eslint .",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,css,html,json}\" \"packages/**/*.{ts,json}\" \"*.{json,js,ts}\" \".prettierrc.json\" \".github/**/*.yml\"",
+    "format:check": "prettier --check \"apps/**/*.{ts,tsx,css,html,json}\" \"packages/**/*.{ts,json}\" \"*.{json,js,ts}\" \".prettierrc.json\" \".github/**/*.yml\"",
+    "typecheck": "tsc -b && tsc --noEmit -p apps/web/tsconfig.node.json",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run format:check && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "globals": "17.14.0",
+    "jsdom": "31.0.1",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

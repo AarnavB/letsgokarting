@@ -1,4 +1,5 @@
 import type { Pose3, Vec3 } from "./primitives";
+
 export interface TrackControlPoint {
   readonly position: Vec3;
   readonly leftWidthM: number;
@@ -6,6 +7,7 @@ export interface TrackControlPoint {
   readonly bankingRad: number;
   readonly surfaceId: string;
 }
+
 export interface TrackSurfaceDefinition {
   readonly id: string;
   readonly displayName: string;
@@ -14,21 +16,26 @@ export interface TrackSurfaceDefinition {
   readonly roughnessScale: number;
   readonly referenceTemperatureC: number;
 }
+
 export interface TrackGateDefinition {
   readonly id: string;
   readonly start: Vec3;
   readonly end: Vec3;
+  /** Horizontal/3D forward direction used to reject reverse crossings. */
   readonly forwardNormal: Vec3;
 }
+
 export interface TrackSectorDefinition {
   readonly id: string;
   readonly name: string;
   readonly gate: TrackGateDefinition;
 }
+
 export interface TrackSpawnDefinition {
   readonly id: string;
   readonly pose: Pose3;
 }
+
 export interface TrackDefinition {
   readonly id: string;
   readonly version: number;
