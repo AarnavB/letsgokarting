@@ -1,7 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { FixedStepCoordinator, type FrameAdvanceResult } from "../clock";
 import type { InputCommand, SimulationSnapshot } from "../contracts";
-import { DEFAULT_FIXED_TIMESTEP_SECONDS } from "../protocol";
+import { DEFAULT_FIXED_TIMESTEP_SECONDS, SIMULATION_PROTOCOL_VERSION } from "../protocol";
 import type { SimulationPort } from "../protocol";
 import type { Quaternion, Vec3 } from "../contracts";
 import { initializeRapier } from "./rapier-runtime";
@@ -89,8 +89,10 @@ function normalizeInput(command: InputCommand): InputCommand {
  * Rapier bodies and the World remain private. Callers can submit normalized input and read frozen
  * snapshots, but cannot mutate authoritative physics state through this API.
  */
+const SIMULATION_CONSTRUCTION_TOKEN = Symbol("DeterministicSimulation construction token");
+
 export class DeterministicSimulation implements SimulationPort {
-  readonly protocolVersion = 1 as const;
+  readonly protocolVersion = SIMULATION_PROTOCOL_VERSION;
 
   private readonly clock: FixedStepCoordinator;
   private world: RapierWorld | null = null;
@@ -103,7 +105,14 @@ export class DeterministicSimulation implements SimulationPort {
   private disposed = false;
   private subscriberErrorCount = 0;
 
-  constructor(options: DeterministicSimulationOptions = {}) {
+  private constructor(
+    options: DeterministicSimulationOptions,
+    constructionToken: typeof SIMULATION_CONSTRUCTION_TOKEN,
+  ) {
+    if (constructionToken !== SIMULATION_CONSTRUCTION_TOKEN) {
+      throw new Error("DeterministicSimulation must be created through its asynchronous factory.");
+    }
+
     this.clock = new FixedStepCoordinator({
       fixedStepSeconds: SIMULATION_FIXED_TIMESTEP_SECONDS,
       ...(options.maxFrameDeltaSeconds === undefined
@@ -122,7 +131,7 @@ export class DeterministicSimulation implements SimulationPort {
     options: DeterministicSimulationOptions = {},
   ): Promise<DeterministicSimulation> {
     await initializeRapier();
-    return new DeterministicSimulation(options);
+    return new DeterministicSimulation(options, SIMULATION_CONSTRUCTION_TOKEN);
   }
 
   get fixedTimestepSeconds(): number {

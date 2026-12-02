@@ -78,6 +78,7 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 
 - `@letsgokarting/simulation` is a framework-independent TypeScript package. It does not import React, Three.js, browser APIs, or frontend code.
 - Rapier owns rigid-body integration and collision detection. Its WebAssembly runtime is initialized once before any world is created.
+- The frontend/simulation protocol is version 2. `DeterministicSimulation` has a private constructor; use its asynchronous factory so Rapier initialization completes before a world is created.
 - The simulation world uses gravity `(0, -9.81, 0)` and a constant `1 / 120` second scheduler timestep. Rapier WASM stores its timestep parameter in float32; diagnostics expose its rounded readback as well.
 - `advanceFrame(frameDeltaSeconds)` accumulates wall-clock time. A per-frame step budget limits workload but does not discard pending physics steps. Clamped time and remaining overload are reported.
 - Input is copied when submitted and latched immediately before a fixed physics tick. The chassis-only foundation records input but does not yet apply vehicle controls.

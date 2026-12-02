@@ -3,7 +3,7 @@ import { DEFAULT_FIXED_TIMESTEP_SECONDS, SIMULATION_PROTOCOL_VERSION } from "../
 
 describe("simulation package public contract", () => {
   it("exposes a versioned frontend protocol", () => {
-    expect(SIMULATION_PROTOCOL_VERSION).toBe(1);
+    expect(SIMULATION_PROTOCOL_VERSION).toBe(2);
   });
 
   it("publishes the fixed-step baseline without implementing physics", () => {

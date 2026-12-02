@@ -373,10 +373,11 @@ This stage deliberately adds no vehicle dynamics, tyre forces, steering calculat
 
 ## 13. Stage 3 deterministic simulation foundation
 
-The deterministic foundation is implemented in `packages/simulation`. It preserves the existing `SimulationPort` boundary and adds `advanceFrame(frameDeltaSeconds)` and `reset()`. The web package receives only typed immutable snapshots; Rapier `World` and `RigidBody` instances remain private.
+The deterministic foundation is implemented in `packages/simulation`. The `SimulationPort` contract now requires `advanceFrame(frameDeltaSeconds)` and `reset()`, so `SIMULATION_PROTOCOL_VERSION` is incremented from 1 to 2. The web package receives only typed immutable snapshots; Rapier `World` and `RigidBody` instances remain private.
 
 ### Rapier lifecycle and world
 
+- The `DeterministicSimulation` constructor is private and guarded by a module-scoped token. Callers use the asynchronous `createDeterministicSimulation()` or `DeterministicSimulation.create()` factory; both await `initializeRapier()` before constructing the world.
 - `initializeRapier()` awaits `RAPIER.init()` from the installed `@dimforge/rapier3d-compat` package. A shared module-level promise makes concurrent calls share initialization; a rejected initialization clears the promise so a later attempt can retry.
 - A world is created only after initialization. Gravity is `{ x: 0, y: -9.81, z: 0 }`.
 - The world timestep is assigned once from the canonical JavaScript constant `1 / 120` seconds. Every call to `World.step()` is made without a variable timestep argument. Rapier's WASM integration parameter is stored as a 32-bit float, so its `world.timestep` readback is `0.008333333767950535`; diagnostics expose both the exact coordinator constant and Rapier's rounded readback. This is a fixed timestep with a constant f32 representation, not a per-frame variable step.

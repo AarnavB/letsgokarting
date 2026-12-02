@@ -2,7 +2,7 @@ import type { FrameAdvanceResult } from "./clock";
 import type { InputCommand, SimulationSnapshot } from "./contracts";
 
 /** Bump when the frontend/simulation message contract changes incompatibly. */
-export const SIMULATION_PROTOCOL_VERSION = 1 as const;
+export const SIMULATION_PROTOCOL_VERSION = 2 as const;
 
 /** The Stage 1 architecture baseline: 120 fixed physics steps per second. */
 export const DEFAULT_FIXED_TIMESTEP_SECONDS = 1 / 120;

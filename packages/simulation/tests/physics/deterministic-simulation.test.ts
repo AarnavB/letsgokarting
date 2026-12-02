@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createDeterministicSimulation,
-  initializeRapier,
+  DeterministicSimulation,
   SIMULATION_FIXED_TIMESTEP_SECONDS,
   SIMULATION_GRAVITY,
   type DeterministicSimulation,
@@ -24,10 +24,11 @@ afterEach(() => {
 });
 
 describe("Rapier deterministic simulation foundation", () => {
-  it("initializes Rapier WASM before constructing a world", async () => {
-    await expect(initializeRapier()).resolves.toBeUndefined();
-
-    const simulation = await createSimulation();
+  it("initializes Rapier WASM through the asynchronous factory before constructing a world", async () => {
+    const creation = createDeterministicSimulation();
+    expect(creation).toBeInstanceOf(Promise);
+    const simulation = await creation;
+    activeSimulations.push(simulation);
     const diagnostics = simulation.getDiagnostics();
 
     expect(diagnostics.isDisposed).toBe(false);
@@ -38,6 +39,14 @@ describe("Rapier deterministic simulation foundation", () => {
     expect(diagnostics.gravity.z).toBeCloseTo(0, 12);
     expect(diagnostics.rigidBodyCount).toBe(2);
     expect(diagnostics.colliderCount).toBe(2);
+  });
+
+  it("rejects direct construction outside the asynchronous factory", () => {
+    const RuntimeConstructor = DeterministicSimulation as unknown as new () => unknown;
+
+    expect(() => new RuntimeConstructor()).toThrow(
+      "DeterministicSimulation must be created through its asynchronous factory.",
+    );
   });
 
   it("uses Rapier gravity at the fixed 120 Hz physics timestep", async () => {
