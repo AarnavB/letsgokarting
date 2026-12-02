@@ -1,3 +1,4 @@
+import type { FrameAdvanceResult } from "./clock";
 import type { InputCommand, SimulationSnapshot } from "./contracts";
 
 /** Bump when the frontend/simulation message contract changes incompatibly. */
@@ -11,10 +12,13 @@ export interface SimulationSessionOptions {
   readonly trackId: string;
 }
 
+/** Public frontend boundary. Rapier handles and mutable world state never cross it. */
 export interface SimulationPort {
   readonly protocolVersion: typeof SIMULATION_PROTOCOL_VERSION;
   setInput(command: InputCommand): void;
+  advanceFrame(frameDeltaSeconds: number): FrameAdvanceResult;
   getLatestSnapshot(): SimulationSnapshot | null;
   subscribe(listener: (snapshot: SimulationSnapshot) => void): () => void;
+  reset(): void;
   dispose(): void;
 }

@@ -1,13 +1,11 @@
 # Simulator Architecture
 
-**Status:** Architecture baseline  
+**Status:** Architecture baseline, workspace, and deterministic simulation foundation implemented  
 **Scope:** Documentation and compile-time data contracts only. No runtime physics or game loop is implemented in this change.
 
 ## 1. Repository assessment
 
-The repository was inspected before changes. The default branch is main and initially contained only a minimal README and the initial commit. There was no application code, package manifest, build configuration, test configuration, asset pipeline, or existing behavior to refactor.
-
-This work is isolated on the docs/simulator-architecture branch. The default branch remains unchanged.
+The repository was initially inspected before Stage 1. At that point it contained only a minimal README and the initial commit. The architecture baseline was first developed on `docs/simulator-architecture`, subsequently reviewed and merged into `main`. Stage 2 then established the npm workspaces and application shell and was also merged into `main`.
 
 ## 2. Guiding constraints
 
@@ -295,13 +293,13 @@ The eventual GitHub Actions workflow should install dependencies from the commit
 - Define vehicle, track, input, and telemetry contracts.
 - Record fixed-step, interpolation, and system communication decisions.
 
-### Stage 1 — Workspace and application shell
+### Stage 1 — Workspace and application shell (implemented)
 - Add npm workspace/package manifests, TypeScript configuration, Vite React entry point, and Vitest configuration.
 - Add the web shell and an empty Three.js scene lifecycle.
 - Add local scripts and GitHub Actions for typecheck, tests, and build.
 - Keep simulation importable and free of React/Three.js dependencies.
 
-### Stage 2 — Deterministic simulation foundation
+### Stage 2 — Deterministic simulation foundation (implemented in project Stage 3)
 - Initialize Rapier and create a fixed-step world coordinator.
 - Add the chassis body, track ground collision, input latching, and snapshot production.
 - Test timestep behavior and basic collision integration before adding tyre complexity.
@@ -357,11 +355,9 @@ The eventual GitHub Actions workflow should install dependencies from the commit
 | Single-threaded first implementation | Simplifies determinism and debugging; preserve a worker-ready message boundary for later. |
 | Local and GitHub Actions validation only | Honors the repository's explicit Vercel restriction. |
 
-## 11. Scope of this change and next step
+## 11. Original architecture-baseline scope
 
-This architecture change adds documentation and compile-time data contracts only. It does not create a running game, physics approximation, demo track, placeholder vehicle, UI, installed dependencies, or deployment configuration.
-
-The next implementation stage should bootstrap the workspace and test harness, then build the fixed-step Rapier foundation. Do not start tyre-force or powertrain tuning until the fixed-step loop, contact-query conventions, coordinate system, units, and snapshot protocol are validated.
+The original Stage 1 architecture change added documentation and compile-time data contracts only. At that point it did not create a running game, physics approximation, demo track, placeholder vehicle, UI, installed dependencies, or deployment configuration. The workspace, React application shell, and deterministic simulation foundation are implemented in later stages documented below.
 
 
 ## 12. Stage 2 workspace implementation
@@ -373,3 +369,42 @@ The package exports typed vehicle, track, input, telemetry, and render contracts
 The `apps/web` workspace contains the React shell, navigation state, rendering placeholder, and a frontend-facing type-only integration boundary. No renderer or simulation runtime is implemented yet. The workspace also includes strict TypeScript project references, Vitest projects for Node and jsdom tests, ESLint, Prettier, and GitHub Actions CI.
 
 This stage deliberately adds no vehicle dynamics, tyre forces, steering calculations, track physics, or fake simulation implementation.
+
+
+## 13. Stage 3 deterministic simulation foundation
+
+The deterministic foundation is implemented in `packages/simulation`. It preserves the existing `SimulationPort` boundary and adds `advanceFrame(frameDeltaSeconds)` and `reset()`. The web package receives only typed immutable snapshots; Rapier `World` and `RigidBody` instances remain private.
+
+### Rapier lifecycle and world
+
+- `initializeRapier()` awaits `RAPIER.init()` from the installed `@dimforge/rapier3d-compat` package. A shared module-level promise makes concurrent calls share initialization; a rejected initialization clears the promise so a later attempt can retry.
+- A world is created only after initialization. Gravity is `{ x: 0, y: -9.81, z: 0 }`.
+- The world timestep is assigned once from the canonical JavaScript constant `1 / 120` seconds. Every call to `World.step()` is made without a variable timestep argument. Rapier's WASM integration parameter is stored as a 32-bit float, so its `world.timestep` readback is `0.008333333767950535`; diagnostics expose both the exact coordinator constant and Rapier's rounded readback. This is a fixed timestep with a constant f32 representation, not a per-frame variable step.
+- The ground is a fixed rigid body with a cuboid collider; the initial chassis is a dynamic rigid body with a cuboid collider. Collider density supplies the initial chassis mass properties.
+- `reset()` frees the old Rapier world and recreates the ground and chassis, returning tick/time/input/accumulator state to their initial values.
+- `dispose()` calls `World.free()` once, clears subscriptions and the latest snapshot, and prevents future input, reset, subscription, or stepping calls.
+
+### Fixed-step and overload policy
+
+`FixedStepCoordinator` is pure TypeScript and owns the frame-time accumulator. It defaults to a 0.25 second maximum accepted frame delta and an 8-step per-frame work budget. The fixed physics timestep is not configurable and remains exactly `1 / 120` second.
+
+Frame time above the maximum is deliberately clamped and reported as `clampedFrameDeltaSeconds` and `totalClampedTimeSeconds`. Reaching the per-frame step budget does **not** subtract any remaining full steps: they stay in `accumulatorSeconds`, are counted by `pendingStepCount`, and set `overloaded` to true. A later call with a zero frame delta can drain this retained backlog. The clock subtracts a step only after the physics callback succeeds.
+
+### Input and immutable snapshots
+
+`setInput` validates finite input, clamps the normalized ranges, and stores an immutable defensive copy as the pending command. The coordinator latches it immediately before each Rapier step. The snapshot for that completed step includes that latched command. This stage does not apply steering, throttle, or brake forces.
+
+A completed `SimulationSnapshot` contains:
+- Tick and `tick * (1 / 120)` simulation time.
+- Immutable chassis position and quaternion rotation.
+- Immutable world-space linear and angular velocity.
+- Immutable world-space acceleration calculated from the linear-velocity change across that fixed step.
+- The normalized input command latched at the start of that tick.
+
+Wheel render poses and full vehicle telemetry remain optional future extensions; this stage does not fabricate wheel, tyre, engine, or gearbox data.
+
+### Testing scope and limitations
+
+Vitest covers runtime initialization, gravity, ground collision, fixed-step accumulation, multi-step frames, same-runtime repeatability, snapshot timing/immutability, input latching, overload visibility, reset, disposal, and subscriber isolation. Repeatability is intentionally scoped to identical initial state and inputs in the same runtime; the installed non-deterministic compatibility build does not promise bit-identical results across different hardware or runtimes.
+
+The cuboid chassis and ground only validate the simulation foundation. Vehicle handling, wheel/tyre dynamics, steering, suspension, powertrain, track geometry/collision, cross-platform deterministic execution, rendering interpolation, worker execution, and browser visibility/pause integration remain out of scope.
