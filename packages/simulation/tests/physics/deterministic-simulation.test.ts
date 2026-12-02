@@ -4,7 +4,6 @@ import {
   DeterministicSimulation,
   SIMULATION_FIXED_TIMESTEP_SECONDS,
   SIMULATION_GRAVITY,
-  type DeterministicSimulation,
 } from "../../src/physics";
 
 const activeSimulations: DeterministicSimulation[] = [];
