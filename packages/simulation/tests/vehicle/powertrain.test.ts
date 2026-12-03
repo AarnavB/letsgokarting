@@ -4,6 +4,7 @@ import {
   calculateEngineTorque,
   calculateOverallGearRatio,
   createPowertrainState,
+  createEngineTelemetry,
   distributeLockedAxleTorque,
   integrateLockedRearAxle,
   interpolateTorqueCurve,
@@ -92,6 +93,28 @@ describe("engine torque and rotational state", () => {
     );
     expect(closedThrottle.netTorqueNm).toBeLessThan(0);
     expect(closedThrottle.netTorqueNm).toBeLessThan(openThrottle.netTorqueNm);
+  });
+
+  it("publishes truthful engine and gearbox telemetry for each preset", () => {
+    const rentalState = createPowertrainState(rental);
+    const rentalTelemetry = createEngineTelemetry(rental, rentalState, 0);
+    expect(rentalTelemetry.rpm).toBeCloseTo(rental.engine.idleRpm, 8);
+    expect(rentalTelemetry.gear).toBe(1);
+    expect(rentalTelemetry.gearCount).toBe(1);
+    expect(rentalTelemetry.transmissionType).toBe("single-speed");
+    expect(rentalTelemetry.gearIndicatorVisible).toBe(false);
+
+    const shifterState = createPowertrainState(shifter);
+    const shifterTelemetry = createEngineTelemetry(shifter, shifterState, 0);
+    expect(shifterTelemetry.gear).toBe(0);
+    expect(shifterTelemetry.gearCount).toBe(6);
+    expect(shifterTelemetry.transmissionType).toBe("sequential");
+    expect(shifterTelemetry.gearIndicatorVisible).toBe(true);
+
+    expect(KART_CONFIGURATIONS.sprintTwoStroke.powertrain?.engine.torqueCurve).not.toEqual(
+      rental.engine.torqueCurve,
+    );
+    expect(KART_CONFIGURATIONS.sprintTwoStroke.powertrain?.transmission.gearRatios).toHaveLength(1);
   });
 
   it("keeps torque curves and rotational inertia validation explicit", () => {
