@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import {
-  generateTrackGeometry,
-  TRACK_CATALOGUE,
-} from "@letsgokarting/simulation";
+import { generateTrackGeometry, TRACK_CATALOGUE } from "@letsgokarting/simulation";
 import { TrackSceneRegistry } from "./track-renderer";
 
 export function TrackViewport() {
@@ -22,7 +19,9 @@ export function TrackViewport() {
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch (error) {
-      setRendererError(error instanceof Error ? error.message : "WebGL is not available in this browser.");
+      setRendererError(
+        error instanceof Error ? error.message : "WebGL is not available in this browser.",
+      );
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -73,7 +72,9 @@ export function TrackViewport() {
     } catch (error) {
       controls.dispose();
       renderer.dispose();
-      setRendererError(error instanceof Error ? error.message : "Unable to initialize the track renderer.");
+      setRendererError(
+        error instanceof Error ? error.message : "Unable to initialize the track renderer.",
+      );
       return;
     }
 

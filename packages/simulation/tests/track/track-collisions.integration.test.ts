@@ -1,6 +1,9 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { afterEach, describe, expect, it } from "vitest";
-import { createDeterministicSimulation, SIMULATION_FIXED_TIMESTEP_SECONDS } from "../../src/physics";
+import {
+  createDeterministicSimulation,
+  SIMULATION_FIXED_TIMESTEP_SECONDS,
+} from "../../src/physics";
 import { DEFAULT_KART_DEFINITION, KART_CONFIGURATIONS } from "../../src/vehicle";
 import type { TrackDefinition } from "../../src/contracts/track";
 import {
@@ -39,9 +42,9 @@ describe("Rapier track collision adapter", () => {
       expect(colliders.trackId).toBe(definition.id);
       expect(colliders.roadVertices).toBe(geometry.roadVertices);
       expect(colliders.roadIndices).toBe(geometry.roadIndices);
-      expect(colliders.roadSurfaceGroups.reduce((sum, group) => sum + group.indices.length, 0)).toBe(
-        geometry.roadIndices.length,
-      );
+      expect(
+        colliders.roadSurfaceGroups.reduce((sum, group) => sum + group.indices.length, 0),
+      ).toBe(geometry.roadIndices.length);
       expect(new Set(colliders.roadSurfaceGroups.map((group) => group.surfaceId))).toEqual(
         new Set(geometry.samples.map((sample) => sample.surfaceId)),
       );
@@ -114,10 +117,16 @@ describe("Rapier track collision adapter", () => {
 
       const kerb = environment.kerbs[0];
       expect(kerb).toBeDefined();
-      const kerbCentre = kerb!.positions.slice(0, 4).reduce(
-        (sum, vertex) => ({ x: sum.x + vertex.x / 4, y: sum.y + vertex.y / 4, z: sum.z + vertex.z / 4 }),
-        { x: 0, y: 0, z: 0 },
-      );
+      const kerbCentre = kerb!.positions
+        .slice(0, 4)
+        .reduce(
+          (sum, vertex) => ({
+            x: sum.x + vertex.x / 4,
+            y: sum.y + vertex.y / 4,
+            z: sum.z + vertex.z / 4,
+          }),
+          { x: 0, y: 0, z: 0 },
+        );
       const kerbBody = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setTranslation(
           kerbCentre.x,

@@ -32,7 +32,9 @@ export interface TrackColliderSet {
   }[];
 }
 
-function toVertices(values: readonly { readonly x: number; readonly y: number; readonly z: number }[]): Float32Array {
+function toVertices(
+  values: readonly { readonly x: number; readonly y: number; readonly z: number }[],
+): Float32Array {
   const result = new Float32Array(values.length * 3);
   values.forEach((value, index) => {
     result[index * 3] = value.x;
@@ -74,7 +76,9 @@ function addStripCollider(
 ): void {
   const surface = definition.surfaces.find((candidate) => candidate.id === strip.surfaceId);
   if (!surface) {
-    throw new Error("Track feature '" + strip.id + "' references unknown surface '" + strip.surfaceId + "'.");
+    throw new Error(
+      "Track feature '" + strip.id + "' references unknown surface '" + strip.surfaceId + "'.",
+    );
   }
   addSurfaceMesh(
     world,
@@ -117,7 +121,8 @@ export function createTrackColliders(
 
     for (const [surfaceId, indices] of indicesBySurface) {
       const surface = geometry.surfaces[surfaceId];
-      if (!surface) throw new Error("Canonical road references unknown surface '" + surfaceId + "'.");
+      if (!surface)
+        throw new Error("Canonical road references unknown surface '" + surfaceId + "'.");
       addSurfaceMesh(
         world,
         body,

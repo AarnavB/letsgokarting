@@ -15,7 +15,9 @@ export interface TrackSceneResource {
   dispose(): void;
 }
 
-function flattenVectors(values: readonly { readonly x: number; readonly y: number; readonly z: number }[]): Float32Array {
+function flattenVectors(
+  values: readonly { readonly x: number; readonly y: number; readonly z: number }[],
+): Float32Array {
   const result = new Float32Array(values.length * 3);
   values.forEach((value, index) => {
     result[index * 3] = value.x;
@@ -42,7 +44,9 @@ function surfaceColor(type: TrackDefinition["surfaces"][number]["surfaceType"]):
   }
 }
 
-function createSurfaceMaterial(definition: TrackDefinition["surfaces"][number]): THREE.MeshStandardMaterial {
+function createSurfaceMaterial(
+  definition: TrackDefinition["surfaces"][number],
+): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color: surfaceColor(definition.surfaceType),
     roughness: definition.surfaceType === "painted" ? 0.78 : 0.94,
@@ -53,7 +57,10 @@ function createSurfaceMaterial(definition: TrackDefinition["surfaces"][number]):
 
 function createRoadMesh(definition: TrackDefinition, geometry: TrackGeometry): THREE.Mesh {
   const roadGeometry = new THREE.BufferGeometry();
-  roadGeometry.setAttribute("position", new THREE.BufferAttribute(flattenVectors(geometry.roadVertices), 3));
+  roadGeometry.setAttribute(
+    "position",
+    new THREE.BufferAttribute(flattenVectors(geometry.roadVertices), 3),
+  );
   roadGeometry.setAttribute(
     "normal",
     new THREE.BufferAttribute(flattenVectors(geometry.roadVertexNormals), 3),
@@ -90,7 +97,10 @@ function createRoadMesh(definition: TrackDefinition, geometry: TrackGeometry): T
   return mesh;
 }
 
-function createStripMesh(strip: TrackStripGeometry, materials: Map<string, THREE.Material>): THREE.Mesh {
+function createStripMesh(
+  strip: TrackStripGeometry,
+  materials: Map<string, THREE.Material>,
+): THREE.Mesh {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(flattenVectors(strip.positions), 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(flattenVectors(strip.normals), 3));
@@ -100,14 +110,16 @@ function createStripMesh(strip: TrackStripGeometry, materials: Map<string, THREE
   }
   geometry.computeBoundingSphere();
 
-  const material = strip.kind === "kerb"
-    ? new THREE.MeshStandardMaterial({
-        color: "#ffffff",
-        vertexColors: true,
-        roughness: 0.82,
-        side: THREE.DoubleSide,
-      })
-    : materials.get(strip.surfaceId) ?? new THREE.MeshStandardMaterial({ color: "#3f7045", roughness: 1 });
+  const material =
+    strip.kind === "kerb"
+      ? new THREE.MeshStandardMaterial({
+          color: "#ffffff",
+          vertexColors: true,
+          roughness: 0.82,
+          side: THREE.DoubleSide,
+        })
+      : (materials.get(strip.surfaceId) ??
+        new THREE.MeshStandardMaterial({ color: "#3f7045", roughness: 1 }));
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "track-" + strip.kind + "-" + strip.id;
   mesh.receiveShadow = true;
@@ -154,7 +166,11 @@ function createFeatureInstances(segments: readonly TrackFeatureSegment[]): THREE
 }
 
 function addEdgeMarkings(root: THREE.Group, geometry: TrackGeometry): void {
-  const lineMaterial = new THREE.LineBasicMaterial({ color: "#e4e6e3", transparent: true, opacity: 0.84 });
+  const lineMaterial = new THREE.LineBasicMaterial({
+    color: "#e4e6e3",
+    transparent: true,
+    opacity: 0.84,
+  });
   for (const side of ["left", "right"] as const) {
     const points = geometry.samples.map((sample) => {
       const edge = side === "left" ? sample.leftEdge : sample.rightEdge;
@@ -189,7 +205,11 @@ function addEdgeMarkings(root: THREE.Group, geometry: TrackGeometry): void {
     );
   }
   const dashGeometry = new THREE.BufferGeometry().setFromPoints(dashPositions);
-  const dashMaterial = new THREE.LineBasicMaterial({ color: "#d9d9d2", transparent: true, opacity: 0.62 });
+  const dashMaterial = new THREE.LineBasicMaterial({
+    color: "#d9d9d2",
+    transparent: true,
+    opacity: 0.62,
+  });
   const centreDashes = new THREE.LineSegments(dashGeometry, dashMaterial);
   centreDashes.name = "road-centre-dashes";
   centreDashes.renderOrder = 3;
@@ -204,7 +224,11 @@ function createGateMarkings(
 ): void {
   const start = new THREE.Vector3(gate.start.x, gate.start.y, gate.start.z);
   const end = new THREE.Vector3(gate.end.x, gate.end.y, gate.end.z);
-  const forward = new THREE.Vector3(gate.forwardNormal.x, gate.forwardNormal.y, gate.forwardNormal.z).normalize();
+  const forward = new THREE.Vector3(
+    gate.forwardNormal.x,
+    gate.forwardNormal.y,
+    gate.forwardNormal.z,
+  ).normalize();
   const originLift = new THREE.Vector3(0, 0.026, 0);
   const stripeLengthM = name === "start-finish" ? 0.82 : 0.42;
   const positions: number[] = [];
@@ -275,7 +299,11 @@ function disposeObjectResources(root: THREE.Object3D): void {
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (mesh.geometry instanceof THREE.BufferGeometry) geometries.add(mesh.geometry);
-    const meshMaterials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    const meshMaterials = Array.isArray(mesh.material)
+      ? mesh.material
+      : mesh.material
+        ? [mesh.material]
+        : [];
     for (const material of meshMaterials) materials.add(material);
   });
   geometries.forEach((geometry) => geometry.dispose());
@@ -335,11 +363,20 @@ export function createTrackSceneResource(
 
 /** Owns per-track scene resources and rejects accidental duplicate registration. */
 export class TrackSceneRegistry {
-  private readonly entries = new Map<string, { readonly scene: THREE.Scene; readonly resource: TrackSceneResource }>();
+  private readonly entries = new Map<
+    string,
+    { readonly scene: THREE.Scene; readonly resource: TrackSceneResource }
+  >();
 
-  load(scene: THREE.Scene, definition: TrackDefinition, geometry: TrackGeometry): TrackSceneResource {
+  load(
+    scene: THREE.Scene,
+    definition: TrackDefinition,
+    geometry: TrackGeometry,
+  ): TrackSceneResource {
     if (this.entries.has(definition.id)) {
-      throw new Error("Track '" + definition.id + "' is already registered in this scene registry.");
+      throw new Error(
+        "Track '" + definition.id + "' is already registered in this scene registry.",
+      );
     }
     const resource = createTrackSceneResource(definition, geometry);
     scene.add(resource.root);

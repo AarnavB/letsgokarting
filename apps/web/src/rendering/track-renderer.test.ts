@@ -1,9 +1,6 @@
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  createTrackSceneResource,
-  TrackSceneRegistry,
-} from "./track-renderer";
+import { createTrackSceneResource, TrackSceneRegistry } from "./track-renderer";
 import { generateTrackGeometry, TRACK_CATALOGUE } from "@letsgokarting/simulation";
 
 describe("Three.js track renderer adapter", () => {

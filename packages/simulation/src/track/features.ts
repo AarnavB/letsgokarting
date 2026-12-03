@@ -89,8 +89,14 @@ function makeStrip(
 
     const aEdge = edgeAt(a, side);
     const bEdge = edgeAt(b, side);
-    const aInner = add(add(aEdge, scale(a.lateralAxis, sign * innerOffsetM)), scale(a.surfaceNormal, liftM));
-    const bInner = add(add(bEdge, scale(b.lateralAxis, sign * innerOffsetM)), scale(b.surfaceNormal, liftM));
+    const aInner = add(
+      add(aEdge, scale(a.lateralAxis, sign * innerOffsetM)),
+      scale(a.surfaceNormal, liftM),
+    );
+    const bInner = add(
+      add(bEdge, scale(b.lateralAxis, sign * innerOffsetM)),
+      scale(b.surfaceNormal, liftM),
+    );
     const aOuter = add(aInner, scale(a.lateralAxis, sign * widthM));
     const bOuter = add(bInner, scale(b.lateralAxis, sign * widthM));
     const base = positions.length;
@@ -99,23 +105,28 @@ function makeStrip(
 
     const firstTriangle = [base, base + 1, base + 2];
     const secondTriangle = [base + 1, base + 3, base + 2];
-    if (dot(
-      {
-        x: (positions[firstTriangle[1]!]!.y - positions[firstTriangle[0]!]!.y) *
-          (positions[firstTriangle[2]!]!.z - positions[firstTriangle[0]!]!.z) -
-          (positions[firstTriangle[1]!]!.z - positions[firstTriangle[0]!]!.z) *
-          (positions[firstTriangle[2]!]!.y - positions[firstTriangle[0]!]!.y),
-        y: (positions[firstTriangle[1]!]!.z - positions[firstTriangle[0]!]!.z) *
-          (positions[firstTriangle[2]!]!.x - positions[firstTriangle[0]!]!.x) -
-          (positions[firstTriangle[1]!]!.x - positions[firstTriangle[0]!]!.x) *
-          (positions[firstTriangle[2]!]!.z - positions[firstTriangle[0]!]!.z),
-        z: (positions[firstTriangle[1]!]!.x - positions[firstTriangle[0]!]!.x) *
-          (positions[firstTriangle[2]!]!.y - positions[firstTriangle[0]!]!.y) -
-          (positions[firstTriangle[1]!]!.y - positions[firstTriangle[0]!]!.y) *
-          (positions[firstTriangle[2]!]!.x - positions[firstTriangle[0]!]!.x),
-      },
-      a.surfaceNormal,
-    ) >= 0) {
+    if (
+      dot(
+        {
+          x:
+            (positions[firstTriangle[1]!]!.y - positions[firstTriangle[0]!]!.y) *
+              (positions[firstTriangle[2]!]!.z - positions[firstTriangle[0]!]!.z) -
+            (positions[firstTriangle[1]!]!.z - positions[firstTriangle[0]!]!.z) *
+              (positions[firstTriangle[2]!]!.y - positions[firstTriangle[0]!]!.y),
+          y:
+            (positions[firstTriangle[1]!]!.z - positions[firstTriangle[0]!]!.z) *
+              (positions[firstTriangle[2]!]!.x - positions[firstTriangle[0]!]!.x) -
+            (positions[firstTriangle[1]!]!.x - positions[firstTriangle[0]!]!.x) *
+              (positions[firstTriangle[2]!]!.z - positions[firstTriangle[0]!]!.z),
+          z:
+            (positions[firstTriangle[1]!]!.x - positions[firstTriangle[0]!]!.x) *
+              (positions[firstTriangle[2]!]!.y - positions[firstTriangle[0]!]!.y) -
+            (positions[firstTriangle[1]!]!.y - positions[firstTriangle[0]!]!.y) *
+              (positions[firstTriangle[2]!]!.x - positions[firstTriangle[0]!]!.x),
+        },
+        a.surfaceNormal,
+      ) >= 0
+    ) {
       indices.push(...firstTriangle, ...secondTriangle);
     } else {
       indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
@@ -211,17 +222,22 @@ function featureSegments(
     const xAxis = sample.lateralAxis;
     const yAxis = sample.surfaceNormal;
     const zAxis = scale(sample.tangent, -1);
-    segments.push(Object.freeze({
-      featureId: feature.id,
-      kind: feature.kind as Exclude<TrackFeatureKind, "kerb">,
-      ...(feature.objectType === undefined ? {} : { objectType: feature.objectType }),
-      position: freezeVector(position),
-      rotation: quaternionFromAxes(xAxis, yAxis, zAxis),
-      lengthM: feature.kind === "trackside-object" ? Math.min(0.9, targetSpacing * 0.2) : feature.segmentLengthM,
-      heightM: feature.heightM,
-      depthM: feature.widthM,
-      color: feature.color ?? (feature.kind === "safety-barrier" ? "#e4e6e8" : "#252a2e"),
-    }));
+    segments.push(
+      Object.freeze({
+        featureId: feature.id,
+        kind: feature.kind as Exclude<TrackFeatureKind, "kerb">,
+        ...(feature.objectType === undefined ? {} : { objectType: feature.objectType }),
+        position: freezeVector(position),
+        rotation: quaternionFromAxes(xAxis, yAxis, zAxis),
+        lengthM:
+          feature.kind === "trackside-object"
+            ? Math.min(0.9, targetSpacing * 0.2)
+            : feature.segmentLengthM,
+        heightM: feature.heightM,
+        depthM: feature.widthM,
+        color: feature.color ?? (feature.kind === "safety-barrier" ? "#e4e6e8" : "#252a2e"),
+      }),
+    );
     nextDistanceM = sample.distanceM + targetSpacing;
   }
   return Object.freeze(segments);
@@ -259,54 +275,60 @@ export function generateTrackEnvironmentGeometry(
 
   for (const side of ["left", "right"] as const) {
     if (environment.runoffWidthM > 0) {
-      runoff.push(makeStrip(
-        geometry,
-        "runoff-" + side,
-        "runoff",
-        environment.runoffSurfaceId ?? environment.grassSurfaceId,
-        side,
-        0,
-        1,
-        0,
-        environment.runoffWidthM,
-        0.005,
-        false,
-      ));
+      runoff.push(
+        makeStrip(
+          geometry,
+          "runoff-" + side,
+          "runoff",
+          environment.runoffSurfaceId ?? environment.grassSurfaceId,
+          side,
+          0,
+          1,
+          0,
+          environment.runoffWidthM,
+          0.005,
+          false,
+        ),
+      );
     }
     if (environment.grassWidthM > 0) {
-      grass.push(makeStrip(
-        geometry,
-        "grass-" + side,
-        "grass",
-        environment.grassSurfaceId,
-        side,
-        0,
-        1,
-        environment.runoffWidthM,
-        environment.grassWidthM,
-        0,
-        false,
-      ));
+      grass.push(
+        makeStrip(
+          geometry,
+          "grass-" + side,
+          "grass",
+          environment.grassSurfaceId,
+          side,
+          0,
+          1,
+          environment.runoffWidthM,
+          environment.grassWidthM,
+          0,
+          false,
+        ),
+      );
     }
   }
 
   for (const feature of environment.features) {
     for (const side of featureSides(feature.side)) {
       if (feature.kind === "kerb") {
-        kerbs.push(makeStrip(
-          geometry,
-          feature.id + "-" + side,
-          "kerb",
-          feature.surfaceId ?? "painted",
-          side,
-          feature.startFraction,
-          feature.endFraction,
-          feature.offsetFromEdgeM,
-          feature.widthM,
-          feature.heightM,
-          true,
-          feature.segmentLengthM,
-        ));
+        kerbs.push(
+          makeStrip(
+            geometry,
+            feature.id + "-" + side,
+            "kerb",
+            feature.surfaceId ?? "painted",
+            side,
+            feature.startFraction,
+            feature.endFraction,
+            feature.offsetFromEdgeM,
+            feature.widthM,
+            feature.heightM,
+            true,
+            feature.segmentLengthM,
+          ),
+        );
       } else {
         const segments = featureSegments(geometry, feature, side);
         if (feature.kind === "trackside-object") objects.push(...segments);

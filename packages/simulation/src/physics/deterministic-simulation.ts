@@ -507,11 +507,12 @@ export class DeterministicSimulation implements SimulationPort {
     );
     // Spawn just inside the real query tolerance so no unmodeled touchdown impulse is needed.
     const spawn = this.loadedTrackDefinition?.spawns[0]?.pose;
-    const spawnPosition = spawn?.position ?? this.loadedTrackGeometry?.samples[0]?.position ?? {
-      x: 0,
-      y: 0,
-      z: 0,
-    };
+    const spawnPosition = spawn?.position ??
+      this.loadedTrackGeometry?.samples[0]?.position ?? {
+        x: 0,
+        y: 0,
+        z: 0,
+      };
     const roadElevation = this.loadedTrackGeometry?.samples[0]?.position.y ?? 0;
     return {
       x: spawnPosition.x,
@@ -541,7 +542,8 @@ export class DeterministicSimulation implements SimulationPort {
         z: (mass * (width * width + height * height)) / 12,
       };
       const initialPosition = this.initialChassisPosition();
-      const initialRotation = this.loadedTrackDefinition?.spawns[0]?.pose.rotation ?? IDENTITY_QUATERNION;
+      const initialRotation =
+        this.loadedTrackDefinition?.spawns[0]?.pose.rotation ?? IDENTITY_QUATERNION;
       const chassisBody = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
           .setTranslation(initialPosition.x, initialPosition.y, initialPosition.z)
@@ -627,7 +629,11 @@ export class DeterministicSimulation implements SimulationPort {
     hubPositionWorldM: Vec3,
     downDirectionWorld: Vec3,
     radiusM: number,
-  ): { readonly point: Vec3; readonly normal: Vec3; readonly surface: TrackSurfaceDefinition } | null {
+  ): {
+    readonly point: Vec3;
+    readonly normal: Vec3;
+    readonly surface: TrackSurfaceDefinition;
+  } | null {
     const ray = new RAPIER.Ray(hubPositionWorldM, downDirectionWorld);
     const trackCompliance = this.loadedTrackColliders === null ? 0 : TRACK_TYRE_COMPLIANCE_M;
     const maxToi = radiusM + CONTACT_RAY_EPSILON_M + trackCompliance;
