@@ -232,7 +232,7 @@ function featureSegments(
         lengthM:
           feature.kind === "trackside-object"
             ? Math.min(0.9, targetSpacing * 0.2)
-            : feature.segmentLengthM,
+            : feature.segmentLengthM + geometry.sampleSpacingM,
         heightM: feature.heightM,
         depthM: feature.widthM,
         color: feature.color ?? (feature.kind === "safety-barrier" ? "#e4e6e8" : "#252a2e"),

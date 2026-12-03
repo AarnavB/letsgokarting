@@ -61,6 +61,28 @@ describe("Rapier track collision adapter", () => {
     }
   });
 
+  it("overlaps repeated barrier segments so there are no gaps between collision proxies", () => {
+    const definition = TRACK_CATALOGUE.clubCircuit;
+    const geometry = generateTrackGeometry(definition);
+    const environment = generateTrackEnvironmentGeometry(definition, geometry);
+    const barrierSegments = environment.barriers.filter(
+      (segment) => segment.featureId === "club-main-barrier",
+    );
+
+    expect(barrierSegments.length).toBeGreaterThan(2);
+    for (let index = 1; index < barrierSegments.length; index += 1) {
+      const previous = barrierSegments[index - 1]!;
+      const current = barrierSegments[index]!;
+      const centreDistance = Math.hypot(
+        current.position.x - previous.position.x,
+        current.position.y - previous.position.y,
+        current.position.z - previous.position.z,
+      );
+      // Segment length includes one canonical sample interval to cover the sampling quantization.
+      expect(centreDistance).toBeLessThanOrEqual((previous.lengthM + current.lengthM) / 2 + 1e-6);
+    }
+  });
+
   it("registers a generated circuit once, rejects duplicates, and unloads every track collider", async () => {
     const simulation = await createSimulation(TRACK_CATALOGUE.clubCircuit);
     expect(simulation.getLoadedTrackId()).toBe("club-circuit");
