@@ -379,7 +379,12 @@ export class DeterministicSimulation implements SimulationPort {
       (maximum, corner) => Math.max(maximum, this.kart.wheels[corner].tyre.radiusM),
       0,
     );
-    return { x: 0, y: largestRadius - lowestConfiguredHub + 0.35, z: 0 };
+    // Spawn just inside the real query tolerance so no unmodeled touchdown impulse is needed.
+    return {
+      x: 0,
+      y: largestRadius - lowestConfiguredHub + CONTACT_RAY_EPSILON_M * 0.8,
+      z: 0,
+    };
   }
 
   private createWorld(): void {
@@ -670,9 +675,61 @@ export class DeterministicSimulation implements SimulationPort {
   }
 
   private captureInitialSnapshot(): SimulationSnapshot {
+    const chassis = this.chassis;
+    if (chassis === null) {
+      throw new Error("The chassis rigid body is not available.");
+    }
+
+    const chassisPosition = chassis.translation();
+    const chassisRotation = chassis.rotation();
+    const down = chassisDownDirectionWorld(chassisRotation);
+    const steering = calculateAckermannSteering(this.latchedInput.steering, this.kart.steering);
+    const wheelData = {} as Record<WheelCorner, WheelTickData>;
+
+    for (const corner of WHEEL_CORNERS) {
+      const definition = this.kart.wheels[corner];
+      const steerAngleRad = definition.steerable
+        ? corner === "front-left"
+          ? steering.frontLeftAngleRad
+          : steering.frontRightAngleRad
+        : 0;
+      const hubPositionWorldM = transformPoint(
+        chassisPosition,
+        chassisRotation,
+        definition.hubPositionLocalM,
+      );
+      const contact = this.queryWheelContact(
+        hubPositionWorldM,
+        down,
+        definition.tyre.radiusM,
+      );
+      const kinematics = calculateWheelKinematics({
+        chassisPositionWorldM: chassisPosition,
+        chassisRotationWorld: chassisRotation,
+        chassisLinearVelocityWorldMps: chassis.linvel(),
+        chassisAngularVelocityWorldRadPerS: chassis.angvel(),
+        hubPositionLocalM: definition.hubPositionLocalM,
+        steerAngleRad,
+        tyreRadiusM: definition.tyre.radiusM,
+        wheelAngularVelocityRadPerS: this.wheelStates[corner].angularVelocityRadPerS,
+        contactNormalWorld: contact?.normal ?? null,
+      });
+
+      wheelData[corner] = Object.freeze({
+        kinematics,
+        inContact: contact !== null,
+        contactPointWorldM: contact?.point ?? null,
+        contactNormalWorld: contact?.normal ?? null,
+        normalLoadN: 0,
+        steerAngleRad,
+        longitudinalForceN: 0,
+        lateralForceN: 0,
+      });
+    }
+
     return this.captureSnapshot(
       freezeVec3({ x: 0, y: 0, z: 0 }),
-      null,
+      wheelData,
     );
   }
 

@@ -53,12 +53,14 @@ describe("four-wheel Rapier integration", () => {
     expect(touchdown?.accelerationWorldMps2.y).toBeGreaterThan(-2);
   });
 
-  it("starts airborne and then resolves four independent ground contacts", async () => {
+  it("reports real initial contacts and supports all four wheels after the first fixed tick", async () => {
     const simulation = await createSimulation();
+    const initial = simulation.getLatestSnapshot();
     expect(
-      Object.values(simulation.getLatestSnapshot()?.wheelDynamics ?? {}).every(
-        (wheel) => !wheel.inContact,
-      ),
+      Object.values(initial?.wheelDynamics ?? {}).every((wheel) => wheel.inContact),
+    ).toBe(true);
+    expect(
+      Object.values(initial?.wheelDynamics ?? {}).every((wheel) => wheel.normalLoadN === 0),
     ).toBe(true);
 
     advanceTicks(simulation, 90);
