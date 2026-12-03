@@ -4,10 +4,7 @@ import {
   SIMULATION_FIXED_TIMESTEP_SECONDS,
   type DeterministicSimulation,
 } from "../../src/physics";
-import {
-  DEFAULT_KART_DEFINITION,
-  KART_CONFIGURATIONS,
-} from "../../src/vehicle";
+import { DEFAULT_KART_DEFINITION, KART_CONFIGURATIONS } from "../../src/vehicle";
 
 const activeSimulations: DeterministicSimulation[] = [];
 
@@ -265,7 +262,9 @@ describe("four-wheel Rapier integration", () => {
     expect(final?.powertrain?.gear).toBe(1);
     expect(final?.powertrain?.gearIndicatorVisible).toBe(false);
     expect(maximumRearDriveTorqueNm).toBeGreaterThan(0);
-    expect(Math.hypot(final?.linearVelocityWorldMps.x ?? 0, final?.linearVelocityWorldMps.z ?? 0)).toBeGreaterThan(0.5);
+    expect(
+      Math.hypot(final?.linearVelocityWorldMps.x ?? 0, final?.linearVelocityWorldMps.z ?? 0),
+    ).toBeGreaterThan(0.5);
     expect(final?.wheelDynamics?.["rear-left"].angularVelocityRadPerS).toBe(
       final?.wheelDynamics?.["rear-right"].angularVelocityRadPerS,
     );

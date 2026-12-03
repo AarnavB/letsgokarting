@@ -24,10 +24,7 @@ function assertTorqueCurve(curve: readonly TorquePoint[]): void {
 }
 
 /** Linear interpolation of full-load crankshaft torque. Values outside the curve use its endpoints. */
-export function interpolateTorqueCurve(
-  curve: readonly TorquePoint[],
-  rpm: number,
-): number {
+export function interpolateTorqueCurve(curve: readonly TorquePoint[], rpm: number): number {
   if (!Number.isFinite(rpm)) {
     throw new RangeError("Engine RPM must be finite.");
   }

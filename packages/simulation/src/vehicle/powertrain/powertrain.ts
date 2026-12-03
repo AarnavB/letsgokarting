@@ -67,8 +67,7 @@ export function validatePowertrainDefinition(definition: PowertrainDefinition): 
   ) {
     throw new RangeError("Gearbox type must agree with the number of configured forward ratios.");
   }
-  const clutchType =
-    transmission.clutchType ?? (type === "sequential" ? "manual" : "centrifugal");
+  const clutchType = transmission.clutchType ?? (type === "sequential" ? "manual" : "centrifugal");
   if (
     clutchType === "centrifugal" &&
     transmission.clutchFullEngagementRpm !== undefined &&
@@ -117,20 +116,17 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
 }
 
-export function getGearboxType(
-  definition: PowertrainDefinition["transmission"],
-): GearboxType {
-  return definition.gearboxType ?? (definition.gearRatios.length > 1 ? "sequential" : "single-speed");
+export function getGearboxType(definition: PowertrainDefinition["transmission"]): GearboxType {
+  return (
+    definition.gearboxType ?? (definition.gearRatios.length > 1 ? "sequential" : "single-speed")
+  );
 }
 
-export function createPowertrainState(
-  definition: PowertrainDefinition,
-): PowertrainState {
+export function createPowertrainState(definition: PowertrainDefinition): PowertrainState {
   validatePowertrainDefinition(definition);
   const transmissionType = getGearboxType(definition.transmission);
   return Object.freeze({
-    engineAngularVelocityRadPerS:
-      definition.engine.idleRpm * RADIAN_PER_SECOND_PER_RPM,
+    engineAngularVelocityRadPerS: definition.engine.idleRpm * RADIAN_PER_SECOND_PER_RPM,
     currentGear: transmissionType === "single-speed" ? 1 : 0,
     revLimiterActive: false,
     shiftUpHeld: false,
@@ -148,18 +144,14 @@ function clutchEngagementFraction(
   engineRpm: number,
   manualClutch: number,
 ): number {
-  const clutchType = definition.clutchType ??
+  const clutchType =
+    definition.clutchType ??
     (getGearboxType(definition) === "sequential" ? "manual" : "centrifugal");
   if (clutchType === "manual") return 1 - clamp(manualClutch, 0, 1);
 
   const start = definition.clutchEngagementRpm;
   const full = definition.clutchFullEngagementRpm ?? start + 1200;
-  if (
-    !Number.isFinite(start) ||
-    !Number.isFinite(full) ||
-    start < 0 ||
-    full <= start
-  ) {
+  if (!Number.isFinite(start) || !Number.isFinite(full) || start < 0 || full <= start) {
     throw new RangeError("Centrifugal clutch engagement RPM range is invalid.");
   }
   const linear = clamp((engineRpm - start) / (full - start), 0, 1);
@@ -229,9 +221,8 @@ export function stepPowertrain(
     priorState.revLimiterActive,
   );
   const gearRatio = calculateOverallGearRatio(transmission, currentGear);
-  const clutchEngagement = gearRatio > 0
-    ? clutchEngagementFraction(transmission, preStepRpm, input.clutch ?? 0)
-    : 0;
+  const clutchEngagement =
+    gearRatio > 0 ? clutchEngagementFraction(transmission, preStepRpm, input.clutch ?? 0) : 0;
   const clutchCapacityNm = transmission.clutchMaximumTorqueNm * clutchEngagement;
   const clutchSlipRadPerS =
     priorState.engineAngularVelocityRadPerS - rearAxleAngularVelocityRadPerS * gearRatio;
@@ -245,13 +236,11 @@ export function stepPowertrain(
     // Solve the one-step clutch impulse against the actual engine and rear-axle inertias.
     // The requested torque would remove the relative shaft speed in this fixed tick while also
     // accounting for net crank torque and tyre/brake load on the axle; capacity limits transmitted torque.
-    const engineFreeAcceleration =
-      engineTorque.netTorqueNm / engine.rotationalInertiaKgM2;
+    const engineFreeAcceleration = engineTorque.netTorqueNm / engine.rotationalInertiaKgM2;
     const axleFreeAcceleration = rearAxleExternalTorqueNm / rearAxleInertiaKgM2;
     const relativeSpeedCorrection = clutchSlipRadPerS / timestepSeconds;
     const effectiveInverseInertia =
-      1 / engine.rotationalInertiaKgM2 +
-      (gearRatio * gearRatio * efficiency) / rearAxleInertiaKgM2;
+      1 / engine.rotationalInertiaKgM2 + (gearRatio * gearRatio * efficiency) / rearAxleInertiaKgM2;
     const requestedClutchTorque =
       (relativeSpeedCorrection + engineFreeAcceleration - gearRatio * axleFreeAcceleration) /
       effectiveInverseInertia;
@@ -319,8 +308,7 @@ export function createEngineTelemetry(
         definition.transmission.finalDriveRatio
       : 0;
   const actualClutchSlipRpm =
-    (state.engineAngularVelocityRadPerS -
-      rearAxleAngularVelocityRadPerS * selectedRatio) *
+    (state.engineAngularVelocityRadPerS - rearAxleAngularVelocityRadPerS * selectedRatio) *
     RPM_PER_RADIAN_PER_SECOND;
   return Object.freeze({
     rpm,

@@ -37,9 +37,7 @@ export function distributeLockedAxleTorque(totalTorqueNm: number): {
  * Independent tyre forces contribute separate reaction torques, but neither side can choose a
  * different axle speed. Service brakes oppose the common axle direction and cannot reverse it.
  */
-export function integrateLockedRearAxle(
-  input: LockedRearAxleInput,
-): LockedRearAxleResult {
+export function integrateLockedRearAxle(input: LockedRearAxleInput): LockedRearAxleResult {
   const values = [
     input.angularVelocityRadPerS,
     input.driveTorqueNm,
@@ -57,13 +55,13 @@ export function integrateLockedRearAxle(
     input.rotationalInertiaKgM2 <= 0 ||
     input.timestepSeconds <= 0
   ) {
-    throw new RangeError("Locked axle inertia and timestep must be positive; brake torque non-negative.");
+    throw new RangeError(
+      "Locked axle inertia and timestep must be positive; brake torque non-negative.",
+    );
   }
 
   const unbrakedTorque =
-    input.driveTorqueNm +
-    input.leftTyreReactionTorqueNm +
-    input.rightTyreReactionTorqueNm;
+    input.driveTorqueNm + input.leftTyreReactionTorqueNm + input.rightTyreReactionTorqueNm;
   const rotationDirection =
     Math.abs(input.angularVelocityRadPerS) > 1e-6
       ? Math.sign(input.angularVelocityRadPerS)

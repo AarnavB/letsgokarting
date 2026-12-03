@@ -48,14 +48,14 @@ describe("engine torque and rotational state", () => {
   it("adds idle control below idle and activates/releases the rev limiter with hysteresis", () => {
     const belowIdle = calculateEngineTorque(
       rental.engine,
-      (rental.engine.idleRpm - 300) * (2 * Math.PI / 60),
+      (rental.engine.idleRpm - 300) * ((2 * Math.PI) / 60),
       0,
     );
     expect(belowIdle.idleControlTorqueNm).toBeGreaterThan(0);
 
     const atLimit = calculateEngineTorque(
       rental.engine,
-      rental.engine.maximumRpm * (2 * Math.PI / 60),
+      rental.engine.maximumRpm * ((2 * Math.PI) / 60),
       1,
     );
     expect(atLimit.revLimiterActive).toBe(true);
@@ -63,7 +63,7 @@ describe("engine torque and rotational state", () => {
 
     const stillLimited = calculateEngineTorque(
       rental.engine,
-      (rental.engine.maximumRpm - 100) * (2 * Math.PI / 60),
+      (rental.engine.maximumRpm - 100) * ((2 * Math.PI) / 60),
       1,
       true,
     );
@@ -71,7 +71,7 @@ describe("engine torque and rotational state", () => {
 
     const released = calculateEngineTorque(
       rental.engine,
-      (rental.engine.maximumRpm - 300) * (2 * Math.PI / 60),
+      (rental.engine.maximumRpm - 300) * ((2 * Math.PI) / 60),
       1,
       true,
     );
@@ -81,16 +81,8 @@ describe("engine torque and rotational state", () => {
 
   it("produces negative crankshaft torque from engine braking and drag at closed throttle", () => {
     const rpm = 4200;
-    const closedThrottle = calculateEngineTorque(
-      rental.engine,
-      rpm * (2 * Math.PI / 60),
-      0,
-    );
-    const openThrottle = calculateEngineTorque(
-      rental.engine,
-      rpm * (2 * Math.PI / 60),
-      1,
-    );
+    const closedThrottle = calculateEngineTorque(rental.engine, rpm * ((2 * Math.PI) / 60), 0);
+    const openThrottle = calculateEngineTorque(rental.engine, rpm * ((2 * Math.PI) / 60), 1);
     expect(closedThrottle.netTorqueNm).toBeLessThan(0);
     expect(closedThrottle.netTorqueNm).toBeLessThan(openThrottle.netTorqueNm);
   });
@@ -120,7 +112,7 @@ describe("engine torque and rotational state", () => {
   it("transmits closed-throttle engine braking through an engaged clutch and gear", () => {
     const state = {
       ...createPowertrainState(rental),
-      engineAngularVelocityRadPerS: 3800 * (2 * Math.PI / 60),
+      engineAngularVelocityRadPerS: 3800 * ((2 * Math.PI) / 60),
       currentGear: 1,
     };
     const overallRatio = calculateOverallGearRatio(rental.transmission, 1);
@@ -142,7 +134,13 @@ describe("engine torque and rotational state", () => {
 
   it("keeps torque curves and rotational inertia validation explicit", () => {
     expect(() =>
-      interpolateTorqueCurve([{ rpm: 2000, torqueNm: 4 }, { rpm: 2000, torqueNm: 5 }], 2000),
+      interpolateTorqueCurve(
+        [
+          { rpm: 2000, torqueNm: 4 },
+          { rpm: 2000, torqueNm: 5 },
+        ],
+        2000,
+      ),
     ).toThrow(RangeError);
     const invalid = {
       ...rental,
@@ -156,20 +154,10 @@ describe("clutch and transmission behaviour", () => {
   it("cuts positive engine torque at the actual maximum RPM without free-rev overshoot", () => {
     const state = {
       ...createPowertrainState(rental),
-      engineAngularVelocityRadPerS:
-        (rental.engine.maximumRpm - 5) * (2 * Math.PI / 60),
+      engineAngularVelocityRadPerS: (rental.engine.maximumRpm - 5) * ((2 * Math.PI) / 60),
     };
-    const step = stepPowertrain(
-      rental,
-      state,
-      neutralInput({ throttle: 1 }),
-      0,
-      0.064,
-      0,
-      1 / 120,
-    );
-    const resultingRpm =
-      step.state.engineAngularVelocityRadPerS * (60 / (2 * Math.PI));
+    const step = stepPowertrain(rental, state, neutralInput({ throttle: 1 }), 0, 0.064, 0, 1 / 120);
+    const resultingRpm = step.state.engineAngularVelocityRadPerS * (60 / (2 * Math.PI));
     expect(resultingRpm).toBeLessThanOrEqual(rental.engine.maximumRpm + 1e-8);
     expect(step.state.revLimiterActive).toBe(true);
   });
@@ -190,7 +178,7 @@ describe("clutch and transmission behaviour", () => {
 
     const highState = {
       ...idleState,
-      engineAngularVelocityRadPerS: 3300 * (2 * Math.PI / 60),
+      engineAngularVelocityRadPerS: 3300 * ((2 * Math.PI) / 60),
     };
     const highStep = stepPowertrain(
       rental,
@@ -209,7 +197,7 @@ describe("clutch and transmission behaviour", () => {
     const state = {
       ...createPowertrainState(shifter),
       currentGear: 1,
-      engineAngularVelocityRadPerS: 7000 * (2 * Math.PI / 60),
+      engineAngularVelocityRadPerS: 7000 * ((2 * Math.PI) / 60),
     };
     const disengaged = stepPowertrain(
       shifter,
@@ -409,10 +397,7 @@ describe("locked live rear axle", () => {
     expect(result.angularVelocityRadPerS).toBeGreaterThan(20);
     expect(result.leftDriveTorqueNm).toBe(40);
     expect(result.rightDriveTorqueNm).toBe(40);
-    expect(result.angularAccelerationRadPerS2).toBeCloseTo(
-      (80 - 18 - 10) / 0.064,
-      10,
-    );
+    expect(result.angularAccelerationRadPerS2).toBeCloseTo((80 - 18 - 10) / 0.064, 10);
   });
 
   it("brakes the shared axle without allowing service braking to reverse it", () => {

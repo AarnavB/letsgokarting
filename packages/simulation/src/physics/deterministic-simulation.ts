@@ -476,8 +476,7 @@ export class DeterministicSimulation implements SimulationPort {
           (this.kart.wheels["rear-left"].tyre.radiusM +
             this.kart.wheels["rear-right"].tyre.radiusM) /
           2;
-        const sharedAxleSpeed =
-          -this.initialLinearVelocityWorldMps.z / meanRearTyreRadiusM;
+        const sharedAxleSpeed = -this.initialLinearVelocityWorldMps.z / meanRearTyreRadiusM;
         this.wheelStates["rear-left"].angularVelocityRadPerS = sharedAxleSpeed;
         this.wheelStates["rear-right"].angularVelocityRadPerS = sharedAxleSpeed;
       }
@@ -629,8 +628,7 @@ export class DeterministicSimulation implements SimulationPort {
     chassis.resetTorques(true);
     const wheelTickData = {} as Record<WheelCorner, WheelTickData>;
     const maximumBrakeTorque = this.kart.brakes?.maximumWheelTorqueNm ?? 0;
-    const lockedRearAxle =
-      this.kart.powertrain?.transmission.rearAxle === "locked-live-axle";
+    const lockedRearAxle = this.kart.powertrain?.transmission.rearAxle === "locked-live-axle";
     const tyreReactionTorques: Record<WheelCorner, number> = {
       "front-left": 0,
       "front-right": 0,
@@ -774,8 +772,7 @@ export class DeterministicSimulation implements SimulationPort {
         Math.abs(rearAxleAngularVelocityRadPerS) > 1e-6
           ? Math.sign(rearAxleAngularVelocityRadPerS)
           : Math.sign(-tyreReactionTorqueNm);
-      const rearAxleExternalTorqueNm =
-        tyreReactionTorqueNm - rearBrakeTorqueNm * brakeDirection;
+      const rearAxleExternalTorqueNm = tyreReactionTorqueNm - rearBrakeTorqueNm * brakeDirection;
 
       let axleDriveTorqueNm = 0;
       if (this.kart.powertrain !== undefined && this.powertrainState !== null) {
@@ -810,10 +807,8 @@ export class DeterministicSimulation implements SimulationPort {
           (2 * Math.PI)) -
         Math.PI;
 
-      this.wheelStates["rear-left"].angularVelocityRadPerS =
-        axleResult.angularVelocityRadPerS;
-      this.wheelStates["rear-right"].angularVelocityRadPerS =
-        axleResult.angularVelocityRadPerS;
+      this.wheelStates["rear-left"].angularVelocityRadPerS = axleResult.angularVelocityRadPerS;
+      this.wheelStates["rear-right"].angularVelocityRadPerS = axleResult.angularVelocityRadPerS;
       this.wheelStates["rear-left"].spinAngleRad = nextSpinAngle;
       this.wheelStates["rear-right"].spinAngleRad = nextSpinAngle;
 
