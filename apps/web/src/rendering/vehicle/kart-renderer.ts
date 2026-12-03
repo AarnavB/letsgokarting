@@ -200,7 +200,6 @@ function createChassisAndBody(
   const length = kart.chassis.dimensions.lengthM;
   const height = kart.chassis.dimensions.heightM;
   const leftFront = kart.wheels["front-left"].hubPositionLocalM;
-  const rightFront = kart.wheels["front-right"].hubPositionLocalM;
   const leftRear = kart.wheels["rear-left"].hubPositionLocalM;
   const rightRear = kart.wheels["rear-right"].hubPositionLocalM;
   const v = (point: { x: number; y: number; z: number }) =>
