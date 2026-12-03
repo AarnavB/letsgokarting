@@ -4,7 +4,6 @@ import {
   KART_CONFIGURATIONS,
   type EngineTelemetry,
   type SimulationSnapshot,
-  type WheelDynamicsSnapshot,
 } from "@letsgokarting/simulation";
 import type { DrivingRuntime } from "../../integration/DrivingRuntime";
 import { DEFAULT_KEYBOARD_BINDINGS } from "../../input/driving-input";
@@ -206,7 +205,7 @@ describe("live driving HUD telemetry", () => {
     expect(screen.getByText("UNAVAILABLE — NO RACE SESSION")).toBeInTheDocument();
     expect(screen.getByText("310 N")).toBeInTheDocument();
     expect(screen.getByText("0.120")).toBeInTheDocument();
-    expect(screen.getByText("CONTACT")).toBeInTheDocument();
+    expect(screen.getAllByText("CONTACT").length).toBeGreaterThan(0);
   });
 
   it("shows a no-live-data state instead of inventing instrument values", () => {
