@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_KEYBOARD_BINDINGS,
   KART_CONFIGURATIONS,
   type EngineTelemetry,
   type SimulationSnapshot,
 } from "@letsgokarting/simulation";
 import type { DrivingRuntime } from "../../integration/DrivingRuntime";
+import { DEFAULT_KEYBOARD_BINDINGS } from "../../input/driving-input";
 import { DEFAULT_DRIVING_PREFERENCES } from "../../state/useDrivingPreferences";
 import {
   DrivingHud,
