@@ -54,6 +54,8 @@ export const SIMULATION_GRAVITY: Vec3 = Object.freeze({ x: 0, y: -9.81, z: 0 });
 const GROUND_HALF_EXTENTS = Object.freeze({ x: 50, y: 0.5, z: 50 });
 const IDENTITY_QUATERNION: Quaternion = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
 const CONTACT_RAY_EPSILON_M = 0.005;
+/** Small pneumatic-tyre compliance envelope for canonical circuit contact, in metres. */
+const TRACK_TYRE_COMPLIANCE_M = 0.03;
 const WHEEL_CORNERS: readonly WheelCorner[] = [
   "front-left",
   "front-right",
@@ -627,7 +629,8 @@ export class DeterministicSimulation implements SimulationPort {
     radiusM: number,
   ): { readonly point: Vec3; readonly normal: Vec3; readonly surface: TrackSurfaceDefinition } | null {
     const ray = new RAPIER.Ray(hubPositionWorldM, downDirectionWorld);
-    const maxToi = radiusM + CONTACT_RAY_EPSILON_M;
+    const trackCompliance = this.loadedTrackColliders === null ? 0 : TRACK_TYRE_COMPLIANCE_M;
+    const maxToi = radiusM + CONTACT_RAY_EPSILON_M + trackCompliance;
     let nearestTimeOfImpact = Number.POSITIVE_INFINITY;
     let nearestNormal: Vec3 | null = null;
     let nearestSurface: TrackSurfaceDefinition | null = null;
