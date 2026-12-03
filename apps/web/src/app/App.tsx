@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { TRACK_CATALOGUE, type KartConfigurationId, type TrackCatalogueKey } from "@letsgokarting/simulation";
-import { DrivingRuntime } from "../integration/DrivingRuntime";
+import type { DrivingRuntime } from "../integration/DrivingRuntime";
 import type { DrivingCameraMode } from "../rendering/camera/driver-camera";
 import { DrivingViewport } from "../rendering/DrivingViewport";
 import { MainNavigation } from "../ui/navigation/MainNavigation";
