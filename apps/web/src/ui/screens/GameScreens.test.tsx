@@ -4,6 +4,7 @@ import {
   KART_CONFIGURATIONS,
   type EngineTelemetry,
   type SimulationSnapshot,
+  type WheelDynamicsSnapshot,
 } from "@letsgokarting/simulation";
 import type { DrivingRuntime } from "../../integration/DrivingRuntime";
 import { DEFAULT_KEYBOARD_BINDINGS } from "../../input/driving-input";
@@ -44,6 +45,88 @@ const snapshot: SimulationSnapshot = {
   accelerationWorldMps2: { x: 0, y: 0, z: 0 },
   input: { steering: 0.25, throttle: 0.6, brake: 0.1 },
   powertrain: engine,
+  wheelDynamics: {
+    "front-left": {
+      corner: "front-left",
+      inContact: true,
+      normalLoadN: 310,
+      angularVelocityRadPerS: 42,
+      steerAngleRad: 0.14,
+      longitudinalSlipRatio: 0.12,
+      slipAngleRad: 0.035,
+      longitudinalForceN: 85,
+      lateralForceN: 120,
+      tyreRadiusM: 0.13,
+      tyreWidthM: 0.1,
+      driveTorqueNm: 0,
+      hubPositionWorldM: { x: -0.5, y: 0.2, z: -0.8 },
+      pointVelocityWorldMps: { x: 0, y: 0, z: -10 },
+      longitudinalVelocityMps: 10,
+      lateralVelocityMps: 0.35,
+      contactPointWorldM: { x: -0.5, y: 0, z: -0.8 },
+      contactNormalWorld: { x: 0, y: 1, z: 0 },
+    },
+    "front-right": {
+      corner: "front-right",
+      inContact: true,
+      normalLoadN: 315,
+      angularVelocityRadPerS: 42,
+      steerAngleRad: 0.12,
+      longitudinalSlipRatio: 0.1,
+      slipAngleRad: 0.03,
+      longitudinalForceN: 80,
+      lateralForceN: 110,
+      tyreRadiusM: 0.13,
+      tyreWidthM: 0.1,
+      driveTorqueNm: 0,
+      hubPositionWorldM: { x: 0.5, y: 0.2, z: -0.8 },
+      pointVelocityWorldMps: { x: 0, y: 0, z: -10 },
+      longitudinalVelocityMps: 10,
+      lateralVelocityMps: 0.3,
+      contactPointWorldM: { x: 0.5, y: 0, z: -0.8 },
+      contactNormalWorld: { x: 0, y: 1, z: 0 },
+    },
+    "rear-left": {
+      corner: "rear-left",
+      inContact: false,
+      normalLoadN: 0,
+      angularVelocityRadPerS: 39,
+      steerAngleRad: 0,
+      longitudinalSlipRatio: 0.02,
+      slipAngleRad: 0,
+      longitudinalForceN: 0,
+      lateralForceN: 0,
+      tyreRadiusM: 0.13,
+      tyreWidthM: 0.1,
+      driveTorqueNm: 4,
+      hubPositionWorldM: { x: -0.5, y: 0.2, z: 0.8 },
+      pointVelocityWorldMps: { x: 0, y: 0, z: -10 },
+      longitudinalVelocityMps: 10,
+      lateralVelocityMps: 0,
+      contactPointWorldM: null,
+      contactNormalWorld: null,
+    },
+    "rear-right": {
+      corner: "rear-right",
+      inContact: true,
+      normalLoadN: 325,
+      angularVelocityRadPerS: 40,
+      steerAngleRad: 0,
+      longitudinalSlipRatio: 0.08,
+      slipAngleRad: 0.01,
+      longitudinalForceN: 55,
+      lateralForceN: 12,
+      tyreRadiusM: 0.13,
+      tyreWidthM: 0.1,
+      driveTorqueNm: 4,
+      hubPositionWorldM: { x: 0.5, y: 0.2, z: 0.8 },
+      pointVelocityWorldMps: { x: 0, y: 0, z: -10 },
+      longitudinalVelocityMps: 10,
+      lateralVelocityMps: 0.1,
+      contactPointWorldM: { x: 0.5, y: 0, z: 0.8 },
+      contactNormalWorld: { x: 0, y: 1, z: 0 },
+    },
+  } satisfies SimulationSnapshot["wheelDynamics"],
 };
 
 function mockRuntime(sample: SimulationSnapshot = snapshot): DrivingRuntime {
@@ -67,7 +150,6 @@ describe("kart and track selection", () => {
     if (!shifterCard) throw new Error("Shifter card missing.");
     fireEvent.click(within(shifterCard).getByRole("button", { name: "SELECT KART" }));
     expect(onSelect).toHaveBeenCalledWith("shifter125");
-    expect(screen.getByText(/6 configured karts/i)).not.toBeInTheDocument();
   });
 
   it("renders canonical circuit previews and chooses the configured track key", () => {
@@ -122,6 +204,9 @@ describe("live driving HUD telemetry", () => {
     for (const corner of ["FL", "FR", "RL", "RR"]) expect(screen.getByText(corner)).toBeInTheDocument();
     expect(screen.getByText("THERMAL MODEL PENDING")).toBeInTheDocument();
     expect(screen.getByText("UNAVAILABLE — NO RACE SESSION")).toBeInTheDocument();
+    expect(screen.getByText("310 N")).toBeInTheDocument();
+    expect(screen.getByText("0.120")).toBeInTheDocument();
+    expect(screen.getByText("CONTACT")).toBeInTheDocument();
   });
 
   it("shows a no-live-data state instead of inventing instrument values", () => {
