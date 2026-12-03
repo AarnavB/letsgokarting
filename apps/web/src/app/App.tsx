@@ -82,6 +82,7 @@ export function App() {
                 </div>
               </div>
             ) : null}
+            <div className="driving-stage">
             <DrivingViewport
               key={selectedKart + ":" + selectedTrack}
               kartId={selectedKart}
@@ -95,15 +96,14 @@ export function App() {
               onCameraModeChange={handleCameraModeChange}
               onRuntimeReady={handleRuntimeReady}
             />
+            {activeSection === "drive" ? <DrivingHud runtime={runtime} kartId={selectedKart} /> : null}
+            </div>
             {activeSection === "drive" ? (
-              <>
-                <DrivingHud runtime={runtime} kartId={selectedKart} />
-                <div className="status-grid" aria-label="Driving controls and runtime">
-                  <div className="status-card"><span className="eyebrow">DRIVING INPUT</span><strong>W / A / S / D or arrow keys</strong></div>
-                  <div className="status-card"><span className="eyebrow">CAMERA</span><strong>C key or camera settings</strong></div>
-                  <div className="status-card"><span className="eyebrow">SEQUENTIAL SHIFT</span><strong>Shift / Ctrl · clutch binding configurable</strong></div>
-                </div>
-              </>
+              <div className="status-grid" aria-label="Driving controls and runtime">
+                <div className="status-card"><span className="eyebrow">DRIVING INPUT</span><strong>W / A / S / D or arrow keys</strong></div>
+                <div className="status-card"><span className="eyebrow">CAMERA</span><strong>C key or camera settings</strong></div>
+                <div className="status-card"><span className="eyebrow">SEQUENTIAL SHIFT</span><strong>Shift / Ctrl · clutch binding configurable</strong></div>
+              </div>
             ) : null}
             {activeSection === "pause" ? (
               <PauseMenu
