@@ -1396,6 +1396,11 @@ button {
   display: none !important;
 }
 
+.driving-stage {
+  position: relative;
+  min-width: 0;
+}
+
 .session-area .driving-panel {
   padding: 7px;
   border-color: var(--border-2);
