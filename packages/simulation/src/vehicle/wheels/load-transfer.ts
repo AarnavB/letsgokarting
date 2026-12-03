@@ -21,6 +21,8 @@ export interface WheelNormalLoadInput {
   /** Prior-tick acceleration in chassis forward (+) and right (+) directions. */
   readonly longitudinalAccelerationMps2: number;
   readonly lateralAccelerationMps2: number;
+  /** One-tick support acceleration needed to arrest measured contact-normal approach speed. */
+  readonly impactSupportAccelerationMps2?: number;
   readonly gravityMps2?: number;
 }
 
@@ -28,16 +30,16 @@ export interface WheelNormalLoadInput {
  * Allocate quasi-static normal load across the four wheel contact patches.
  * Static load follows the configured COM projection. Longitudinal transfer uses m*a*h/wheelbase.
  * Lateral transfer is split between axles and divided by each axle's track width.
- * Previous-tick acceleration avoids a same-tick algebraic force/load dependency.
- * Airborne corners remain at zero load; contacting corners share the available support load.
- *
- * Gravity support is established on first contact without vertical-acceleration feedback.
- * This rigid-chassis approximation assumes a locally flat road and has no suspension or roll state.
+ * Previous-tick horizontal acceleration avoids a same-tick load-transfer dependency. A transient
+ * impact-support acceleration may be supplied from the measured wheel-point velocity along each
+ * real contact normal; it arrests downward velocity over one fixed step instead of adding springs,
+ * dampers or suspension travel. Airborne corners remain at zero load.
  */
 export function calculateWheelNormalLoads(input: WheelNormalLoadInput): WheelSet<number> {
   const numeric = [
     input.longitudinalAccelerationMps2,
     input.lateralAccelerationMps2,
+    input.impactSupportAccelerationMps2 ?? 0,
     input.gravityMps2 ?? 9.81,
   ];
   if (numeric.some((value) => !Number.isFinite(value))) {
@@ -92,7 +94,8 @@ export function calculateWheelNormalLoads(input: WheelNormalLoadInput): WheelSet
     rearRight.y - wheels["rear-right"].tyre.radiusM,
   ]);
   const cgHeightM = Math.max(0.05, com.y - contactPlaneLocalY);
-  const supportTotalN = mass * (input.gravityMps2 ?? 9.81);
+  const impactSupportAcceleration = Math.max(0, input.impactSupportAccelerationMps2 ?? 0);
+  const supportTotalN = mass * ((input.gravityMps2 ?? 9.81) + impactSupportAcceleration);
   const longitudinalTransferN =
     (-mass * input.longitudinalAccelerationMps2 * cgHeightM) / wheelbase;
   const frontLongitudinalPerWheelN = longitudinalTransferN / 2;

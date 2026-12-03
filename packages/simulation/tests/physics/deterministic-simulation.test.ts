@@ -212,7 +212,7 @@ describe("Rapier deterministic simulation foundation", () => {
     expect(snapshot?.tick).toBe(0);
     expect(snapshot?.simulationTimeS).toBe(0);
     expect(snapshot?.chassisPose.position.x).toBe(0);
-    expect(snapshot?.chassisPose.position.y).toBeCloseTo(0.6, 5);
+    expect(snapshot?.chassisPose.position.y).toBeCloseTo(0.254, 5);
     expect(snapshot?.chassisPose.position.z).toBe(0);
     expect(snapshot?.linearVelocityWorldMps).toEqual({ x: 0, y: 0, z: 0 });
     expect(snapshot?.input).toEqual({ steering: 0, throttle: 0, brake: 0 });

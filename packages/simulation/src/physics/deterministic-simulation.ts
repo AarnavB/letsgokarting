@@ -573,11 +573,26 @@ export class DeterministicSimulation implements SimulationPort {
     const chassisRight = rotateVec3ByQuaternion(chassisRotation, { x: 1, y: 0, z: 0 });
     const longitudinalAcceleration = dotVec3(this.lastAccelerationWorldMps2, chassisForward);
     const lateralAcceleration = dotVec3(this.lastAccelerationWorldMps2, chassisRight);
+    const contactNormalApproachSpeeds = WHEEL_CORNERS.flatMap((corner) => {
+      const normal = contactNormals[corner];
+      const wheelKinematics = kinematics[corner];
+      if (!contacts[corner] || normal === null || wheelKinematics === null) return [];
+      return [Math.max(0, -dotVec3(wheelKinematics.pointVelocityWorldMps, normal))];
+    });
+    const averageNormalApproachSpeedMps =
+      contactNormalApproachSpeeds.length > 0
+        ? contactNormalApproachSpeeds.reduce((sum, speed) => sum + speed, 0) /
+          contactNormalApproachSpeeds.length
+        : 0;
+    const impactSupportAccelerationMps2 =
+      averageNormalApproachSpeedMps / SIMULATION_FIXED_TIMESTEP_SECONDS;
+
     const normalLoads = calculateWheelNormalLoads({
       kart: this.kart,
       inContact: contacts,
       longitudinalAccelerationMps2: longitudinalAcceleration,
       lateralAccelerationMps2: lateralAcceleration,
+      impactSupportAccelerationMps2,
     });
 
     chassis.resetForces(true);

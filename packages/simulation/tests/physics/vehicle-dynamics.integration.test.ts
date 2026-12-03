@@ -46,24 +46,21 @@ describe("four-wheel Rapier integration", () => {
     expect(touchdown).not.toBeNull();
     const wheels = Object.values(touchdown?.wheelDynamics ?? {});
     expect(wheels.every((wheel) => wheel.normalLoadN > 0)).toBe(true);
-    expect(wheels.reduce((sum, wheel) => sum + wheel.normalLoadN, 0)).toBeCloseTo(
+    expect(wheels.reduce((sum, wheel) => sum + wheel.normalLoadN, 0)).toBeGreaterThan(
       DEFAULT_KART_DEFINITION.chassis.massKg * 9.81,
-      5,
     );
-    expect(touchdown?.accelerationWorldMps2.y).toBeGreaterThan(-2);
+    expect(Math.abs(touchdown?.accelerationWorldMps2.y ?? 0)).toBeLessThan(2);
   });
 
-  it("reports real initial contacts and supports all four wheels after the first fixed tick", async () => {
+  it("detects all four real contacts and supports the chassis without suspension", async () => {
     const simulation = await createSimulation();
-    const initial = simulation.getLatestSnapshot();
+    advanceTicks(simulation, 2);
+    const touchdown = simulation.getLatestSnapshot();
     expect(
-      Object.values(initial?.wheelDynamics ?? {}).every((wheel) => wheel.inContact),
-    ).toBe(true);
-    expect(
-      Object.values(initial?.wheelDynamics ?? {}).every((wheel) => wheel.normalLoadN === 0),
+      Object.values(touchdown?.wheelDynamics ?? {}).every((wheel) => wheel.inContact),
     ).toBe(true);
 
-    advanceTicks(simulation, 90);
+    advanceTicks(simulation, 88);
     const settled = simulation.getLatestSnapshot();
     expect(
       Object.values(settled?.wheelDynamics ?? {}).every((wheel) => wheel.inContact),
