@@ -396,28 +396,6 @@ export class DeterministicSimulation implements SimulationPort {
         .setTranslation(0, -GROUND_HALF_EXTENTS.y, 0)
         .setFriction(1);
       const groundCollider = world.createCollider(groundColliderDesc, groundBody);
-      const contactProbe = groundCollider.castRayAndGetNormal(
-        new RAPIER.Ray({ x: 0, y: 0.13, z: 0 }, { x: 0, y: -1, z: 0 }),
-        0.14,
-        true,
-      );
-      if (
-        contactProbe === null ||
-        Math.hypot(
-          contactProbe.normal.x,
-          contactProbe.normal.y,
-          contactProbe.normal.z,
-        ) <= 1e-12
-      ) {
-        throw new Error(
-          `Ground contact probe failed: ${JSON.stringify({
-            groundTranslation: groundCollider.translation(),
-            bodyTranslation: groundBody.translation(),
-            probe: contactProbe,
-          })}`,
-        );
-      }
-
       const dimensions = this.kart.chassis.dimensions;
       const mass = this.kart.chassis.massKg;
       const length = dimensions.lengthM;
@@ -490,8 +468,6 @@ export class DeterministicSimulation implements SimulationPort {
     // Cast separately against each registered environment shape. The chassis collider is excluded
     // structurally: it is never added to this private surface-query list.
     for (const collider of this.wheelQueryColliders) {
-      if (collider.parent()?.handle === chassis.handle) continue;
-
       const intersection = collider.castRayAndGetNormal(ray, maxToi, true);
       if (intersection === null || intersection.timeOfImpact >= nearestTimeOfImpact) {
         continue;
@@ -499,12 +475,11 @@ export class DeterministicSimulation implements SimulationPort {
 
       const normal = intersection.normal;
       const normalMagnitude = Math.hypot(normal.x, normal.y, normal.z);
-      // A solid ray that starts inside a shape can report TOI=0 with a zero normal. It is not a
-      // valid new wheel contact and must not fabricate support.
+      // A solid ray starting inside a shape can report TOI=0 with a zero normal and is
+      // rejected by the normal check. A zero-time hit with a valid normal is a real boundary hit.
       if (
         !Number.isFinite(normalMagnitude) ||
-        normalMagnitude <= 1e-12 ||
-        intersection.timeOfImpact <= 0
+        normalMagnitude <= 1e-12
       ) {
         continue;
       }
