@@ -4,7 +4,7 @@ A browser-based 3D go-kart racing simulator built with React, TypeScript, Vite, 
 
 ## Project status
 
-The repository contains the architecture baseline, npm workspace and React application shell, deterministic Rapier foundation, four-wheel vehicle kinematics/tyre forces, and an engine/clutch/transmission/locked-axle layer. Three data-driven kart presets are available. The simulation advances all engine and wheel states at a fixed 120 Hz and publishes immutable per-wheel and optional powertrain snapshots. Tyre temperature evolution, suspension, kart-selection UI, track pipeline and kart renderer are not implemented.
+The repository contains the architecture baseline, npm workspace and React application shell, deterministic Rapier foundation, four-wheel vehicle dynamics, and an engine/clutch/transmission/locked-axle layer. Three data-driven kart presets are available. The simulation advances engine and wheel states at a fixed 120 Hz and publishes immutable snapshots. A framework-independent track core now validates declarative closed-circuit definitions, generates canonical road geometry, resolves physical surface coefficients, and provides projection and boundary queries for three original circuits. Tyre temperature evolution, suspension, track colliders, Three.js track rendering, kart-selection UI and the kart renderer remain out of scope.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for system boundaries, fixed-step and overload policy, Rapier lifecycle decisions, snapshot protocol, testing strategy, and the implementation roadmap.
 
@@ -63,10 +63,12 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 │       │   ├── physics/      # Rapier world, per-wheel contacts and fixed-tick integration
 │       │   ├── vehicle/      # Ackermann, wheel kinematics, tyres and powertrain
 │       │   │   └── powertrain/ # Engine, clutch, gearbox and locked rear axle
+│       │   ├── track/        # Validation, spline geometry, surfaces, queries and catalogue
 │       │   └── protocol.ts   # Frontend/simulation protocol
 │       └── tests/
 │           ├── clock/        # Fixed-step unit tests
-│           └── physics/      # Rapier integration tests
+│           ├── physics/      # Rapier integration tests
+│           └── track/        # Track validation, geometry and query tests
 ├── .github/workflows/        # GitHub Actions validation
 ├── ARCHITECTURE.md
 ├── eslint.config.js
@@ -96,7 +98,7 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 - Snapshots are immutable copies. They include tick, simulation time, chassis pose, linear and angular velocity, acceleration, and the input latched for that tick.
 - Rapier handles and the mutable world never cross the package boundary. The renderer cannot mutate authoritative state.
 - Three.js is installed in the web workspace. No renderer or WebGL context is created yet.
-- No vehicle dynamics, tyre forces, steering, suspension, engine, gearbox, or track physics are implemented.
+- Track geometry is generated as immutable simulation-package data; visual meshes and Rapier track colliders are deliberately not created in this stage.
 
 ## Deterministic simulation foundation
 
@@ -115,7 +117,7 @@ Each fixed physics tick queries front-left, front-right, rear-left and rear-righ
 
 The service-brake model remains per wheel. For powertrain presets, throttle scales an interpolated engine torque curve; engine RPM follows crankshaft inertia, drag, engine braking, clutch reaction and rev limiting. A centrifugal clutch ramps engagement with engine RPM, while the shifter uses a manual clutch and edge-triggered sequential shifts. Gear 0 is neutral. The locked rear axle has one common rotational state and shares drive torque equally between the rear tyres. Single-speed telemetry hides the gear selector; chassis-only definitions publish no powertrain telemetry.
 
-The three presets are example assumptions, not manufacturer-calibrated specifications. The flat ground is only an integration test surface, not a completed race circuit. There is no independent suspension, tyre thermal evolution, kart-selection UI, track material pipeline, AI, or finished kart renderer. Engine curves and ratios need measured calibration.
+The three presets are example assumptions, not manufacturer-calibrated specifications. The flat ground is only an integration test surface, not a completed race circuit. There is no independent suspension, tyre thermal evolution, kart-selection UI, track collider integration, Three.js track renderer, AI, or finished kart renderer. The track surface coefficients and engine curves/ratios are starting data that need measured calibration.
 
 
 ## Engine and drivetrain foundation
@@ -127,3 +129,28 @@ Engine RPM is the integrated crankshaft angular velocity converted to RPM. Throt
 For a configured locked-live-axle kart, both rear wheels share the same angular speed. Their separate tyre forces create separate reaction torques that load the common axle, while transmitted drive torque is distributed equally. The optional `shiftUp`, `shiftDown` and `clutch` input members are latched on the normal fixed-tick boundary; existing three-pedal callers remain valid.
 
 Powertrain telemetry is included only for configured powertrain karts. It exposes RPM, net crank torque, throttle, current gear, gear count, signed clutch slip, clutch/axle torque, engine state, transmission type and whether a gear indicator should be shown. Single-speed presets set gear-indicator visibility to false. Tyre temperature, engine-start controls, clutch thermal effects, suspension, track selection and kart-selection UI are not part of this stage.
+
+
+## Track geometry foundation
+
+The simulation package exports the existing TrackDefinition contract with runtime validation and an immutable geometry pipeline. Circuit centreline control points form an implicitly closed loop. A centripetal Catmull-Rom/Hermite spline smooths position, width and banking; a deterministic arc-length table then produces uniform samples no farther apart than the configured target spacing. Tangents and stable parallel-transport frames define the banked road normal, lateral axis, and left/right boundaries. A distributed closure correction prevents the frame from twisting at the start/finish seam.
+
+`generateTrackGeometry` is the canonical boundary between declarative track data and downstream consumers. Its immutable samples, cumulative distance, surface identifiers, road vertices, vertex normals and triangle indices are plain TypeScript data in metres using the right-handed Y-up convention. The same geometry is intended to feed a future Three.js renderer and Rapier collider adapter; neither integration is part of this stage.
+
+Track definitions are checked for unique IDs, finite centreline coordinates, positive left/right widths, bounded elevation/banking/grade, valid surface references and coefficients, closed-loop seam continuity, unintended near-level self-intersections, gate placement/orientation/span, and spawn pose, heading and road-boundary alignment. `validateTrackCatalogue` detects duplicate track identifiers across a catalogue; `assertValidTrackDefinition` throws a TrackValidationError carrying path-specific issues.
+
+Track surfaces retain independent grip, rolling-resistance and roughness scales plus a reference temperature. An optional surface type is descriptive only; no surface names or coefficients are hardcoded into tyre calculations. Track queries operate on generated canonical geometry and include distance sampling, nearest segments, world-position projection, forward longitudinal distance, signed lateral offset, road-boundary checks, and surface resolution.
+
+### Original circuit catalogue
+
+| Circuit | Approx. length | Target sample spacing | Grid positions | Character |
+| --- | ---: | ---: | ---: | --- |
+| Club Circuit | 272 m | 0.75 m | 8 | Club layout with a long approach, flowing double-apex sequence and tight final hairpin; painted kerb sections and varied widths. |
+| Grand Circuit | 543 m | 0.90 m | 12 | Extended circuit with a long acceleration straight, sweepers, a downhill braking section, elevation change and concrete apron. |
+| Technical Circuit | 177 m | 0.50 m | 8 | Compact low-speed layout with linked direction changes, tight corners and frequent braking/rotation points. |
+
+These are original fictional layouts authored from explicit control-point data, not random spline samples or replicas of known circuits. Gate definitions and grid poses are authored in the same coordinate system and validated with the road geometry.
+
+### Track-core boundaries
+
+The current geometry is a centreline/ribbon representation. It does not create barriers, runoff, kerbs as separate collision bodies, terrain, pit buildings, or decorative scene assets. Self-intersection validation detects near-level XZ crossings of the sampled centreline; grade-separated crossings with at least 1.25 m vertical separation are allowed, and narrow corridor overlaps between otherwise non-crossing centreline segments are not yet exhaustively diagnosed. Projection currently scans the canonical sample segments; spatial acceleration structures can be added if circuit scale or query volume later requires them.
