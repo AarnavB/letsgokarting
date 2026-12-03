@@ -1,19 +1,38 @@
 import type { Pose3, Vec3, WheelCorner, WheelSet } from "./primitives";
+import type { GearboxType } from "./vehicle";
 
 export interface InputCommand {
   /** Normalized steering request in [-1, 1]. */
   readonly steering: number;
-  /** Normalized pedal requests in [0, 1]. Throttle has no engine before the powertrain stage. */
+  /** Normalized pedal requests in [0, 1]. */
   readonly throttle: number;
   readonly brake: number;
+  /** Rising-edge sequential upshift request. Ignored by single-speed transmissions. */
+  readonly shiftUp?: boolean;
+  /** Rising-edge sequential downshift request. Ignored by single-speed transmissions. */
+  readonly shiftDown?: boolean;
+  /** Manual clutch pedal: 0 is engaged, 1 is fully disengaged. Ignored by centrifugal clutches. */
+  readonly clutch?: number;
 }
 
 export interface EngineTelemetry {
+  /** Actual crankshaft speed derived from integrated engine angular velocity. */
   readonly rpm: number;
+  /** Net crankshaft torque after engine drag/braking and before clutch reaction. */
   readonly torqueNm: number;
   readonly throttle: number;
+  /** Current forward gear number; 0 denotes neutral. */
   readonly gear: number;
+  readonly gearCount: number;
+  /** Signed crankshaft-to-gearbox-input speed difference. */
   readonly clutchSlipRpm: number;
+  readonly clutchTorqueNm: number;
+  readonly axleTorqueNm: number;
+  readonly clutchEngaged: boolean;
+  readonly engineState: "running" | "rev-limited" | "stalled";
+  readonly transmissionType: GearboxType;
+  /** False for single-speed karts so the HUD does not draw a fictional selector. */
+  readonly gearIndicatorVisible: boolean;
 }
 
 export interface WheelTelemetry {
@@ -33,6 +52,8 @@ export interface WheelTelemetry {
 export interface WheelDynamicsSnapshot extends Omit<WheelTelemetry, "temperatureC"> {
   readonly tyreRadiusM: number;
   readonly tyreWidthM: number;
+  /** Actual drive torque applied to this wheel/axle share; zero on non-driven wheels. */
+  readonly driveTorqueNm: number;
   readonly hubPositionWorldM: Vec3;
   readonly pointVelocityWorldMps: Vec3;
   readonly longitudinalVelocityMps: number;
@@ -51,8 +72,9 @@ export interface VehicleTelemetry {
   readonly yawRateRadPerS: number;
   readonly longitudinalG: number;
   readonly lateralG: number;
-  readonly engine: EngineTelemetry;
-  readonly wheels: WheelSet<WheelTelemetry>;
+  /** Absent for chassis-only/no-powertrain configurations. */
+  readonly engine?: EngineTelemetry;
+  readonly wheels?: WheelSet<WheelTelemetry>;
 }
 
 export interface WheelRenderPose {
@@ -62,7 +84,7 @@ export interface WheelRenderPose {
 
 /**
  * Immutable physics state captured after a completed fixed step.
- * Engine, transmission and tyre temperature telemetry remain absent until implemented.
+ * Engine telemetry is absent when no powertrain is configured; tyre temperatures are not simulated.
  */
 export interface SimulationSnapshot {
   readonly tick: number;
@@ -75,5 +97,6 @@ export interface SimulationSnapshot {
   readonly input: InputCommand;
   readonly wheels?: WheelSet<WheelRenderPose>;
   readonly wheelDynamics?: WheelSet<WheelDynamicsSnapshot>;
+  readonly powertrain?: EngineTelemetry;
   readonly telemetry?: VehicleTelemetry;
 }
