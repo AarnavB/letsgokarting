@@ -174,3 +174,6 @@ The simulation remains independent of Three.js. `createTrackColliders` consumes 
 | `packages/simulation/src/track/features.ts` | Deterministic, framework-independent runoff/grass/kerb/barrier feature placement | GPU buffers or Rapier world state |
 
 No new runtime dependency was added. The main menu, kart selection, kart model renderer, AI competitors, lap timing, race sessions, editor, pit buildings and decorative asset pipeline remain out of scope.
+
+
+Track wheel rays allow a bounded 30 mm compliance envelope beyond nominal tyre radius on loaded circuits to avoid losing support during small chassis pitch/roll transients. Contact points and normals still come from the exact Rapier surface hit; the fallback test ground keeps its original contact tolerance.
