@@ -1,9 +1,5 @@
 import * as THREE from "three";
-import type {
-  KartDefinition,
-  SimulationSnapshot,
-  WheelCorner,
-} from "@letsgokarting/simulation";
+import type { KartDefinition, SimulationSnapshot, WheelCorner } from "@letsgokarting/simulation";
 
 export interface KartWheelVisual {
   readonly pivot: THREE.Group;
@@ -115,7 +111,11 @@ function makeMaterials(kart: KartDefinition): {
   return {
     frame: new THREE.MeshStandardMaterial({ color: "#222c32", metalness: 0.65, roughness: 0.42 }),
     body: new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.08, roughness: 0.46 }),
-    accent: new THREE.MeshStandardMaterial({ color: accentColor, metalness: 0.08, roughness: 0.48 }),
+    accent: new THREE.MeshStandardMaterial({
+      color: accentColor,
+      metalness: 0.08,
+      roughness: 0.48,
+    }),
     seat: new THREE.MeshStandardMaterial({ color: "#11171b", roughness: 0.88 }),
     tyre: new THREE.MeshStandardMaterial({ color: "#111416", roughness: 0.96 }),
     rim: new THREE.MeshStandardMaterial({ color: "#87949a", metalness: 0.78, roughness: 0.28 }),
@@ -152,7 +152,12 @@ function createWheel(
   rim.castShadow = true;
   spin.add(rim);
 
-  const outerRingGeometry = new THREE.TorusGeometry(radius * 0.68, Math.max(width * 0.045, 0.006), 6, 24);
+  const outerRingGeometry = new THREE.TorusGeometry(
+    radius * 0.68,
+    Math.max(width * 0.045, 0.006),
+    6,
+    24,
+  );
   const leftRing = new THREE.Mesh(outerRingGeometry, materials.rim);
   leftRing.name = "wheel-face-ring-left-" + corner;
   leftRing.rotation.y = Math.PI / 2;
@@ -229,7 +234,11 @@ function createChassisAndBody(
       details,
       "kart-front-steering-link-" + side,
       new THREE.Vector3(side * railX * 0.78, -0.045, leftFront.z + 0.07),
-      new THREE.Vector3(side * Math.abs(leftFront.x) * 0.82, leftFront.y + 0.025, leftFront.z + 0.09),
+      new THREE.Vector3(
+        side * Math.abs(leftFront.x) * 0.82,
+        leftFront.y + 0.025,
+        leftFront.z + 0.09,
+      ),
       0.014,
       materials.frame,
     );
@@ -425,12 +434,7 @@ export function createKartRenderer(kart: KartDefinition): KartRenderer {
   const wheelVisuals = {} as Record<WheelCorner, KartWheelVisual>;
   for (const corner of WHEEL_CORNERS) {
     const definition = kart.wheels[corner];
-    const visual = createWheel(
-      corner,
-      definition.tyre.radiusM,
-      definition.tyre.widthM,
-      materials,
-    );
+    const visual = createWheel(corner, definition.tyre.radiusM, definition.tyre.widthM, materials);
     wheelVisuals[corner] = visual;
     root.add(visual.pivot);
   }

@@ -17,7 +17,10 @@ const baseSnapshot = (): SimulationSnapshot => {
     accelerationWorldMps2: { x: 0, y: 0, z: 0 },
     input: { steering: 0, throttle: 0, brake: 0 },
     wheels: {
-      "front-left": wheel, "front-right": wheel, "rear-left": wheel, "rear-right": wheel,
+      "front-left": wheel,
+      "front-right": wheel,
+      "rear-left": wheel,
+      "rear-right": wheel,
     },
   };
 };

@@ -61,10 +61,7 @@ export class DrivingCameraController {
     const chassisPositionWorld = chassisPosition(snapshot);
     const chassisRotationWorld = chassisQuaternion(snapshot);
     const forwardSpeed = snapshot.linearVelocityWorldMps
-      ? Math.hypot(
-          snapshot.linearVelocityWorldMps.x,
-          snapshot.linearVelocityWorldMps.z,
-        )
+      ? Math.hypot(snapshot.linearVelocityWorldMps.x, snapshot.linearVelocityWorldMps.z)
       : 0;
     const smoothing = this.initialized ? 1 - Math.exp(-dt * 9) : 1;
     const desiredPosition = chassisPositionWorld.clone();
@@ -97,10 +94,12 @@ export class DrivingCameraController {
         Math.sin(time * engineFrequency * Math.PI * 2) * 0.0014 * vibrationScale;
       const lateralVibration =
         Math.sin(time * engineFrequency * Math.PI * 1.31) * 0.0008 * vibrationScale;
-      desiredPosition.add(rotateOffset(
-        new THREE.Vector3(lateralVibration, verticalVibration, 0),
-        chassisRotationWorld,
-      ));
+      desiredPosition.add(
+        rotateOffset(
+          new THREE.Vector3(lateralVibration, verticalVibration, 0),
+          chassisRotationWorld,
+        ),
+      );
       const yawTexture = new THREE.Quaternion().setFromAxisAngle(
         new THREE.Vector3(0, 1, 0),
         Math.sin(time * 17) * 0.0008 * vibrationScale,
@@ -109,9 +108,9 @@ export class DrivingCameraController {
     } else {
       const chaseOffset = new THREE.Vector3(0, 1.9, 4.9);
       desiredPosition.add(rotateOffset(chaseOffset, chassisRotationWorld));
-      const target = chassisPositionWorld.clone().add(
-        rotateOffset(new THREE.Vector3(0, 0.28, -0.42), chassisRotationWorld),
-      );
+      const target = chassisPositionWorld
+        .clone()
+        .add(rotateOffset(new THREE.Vector3(0, 0.28, -0.42), chassisRotationWorld));
       this.lookTarget.position.copy(desiredPosition);
       this.lookTarget.up.set(0, 1, 0);
       this.lookTarget.lookAt(target);

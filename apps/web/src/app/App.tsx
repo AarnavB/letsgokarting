@@ -10,7 +10,9 @@ export function App() {
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href="/" aria-label="Let's Go Karting home">
-          <span className="brand-mark" aria-hidden="true">LK</span>
+          <span className="brand-mark" aria-hidden="true">
+            LK
+          </span>
           <span className="brand-copy">
             <strong>LET&apos;S GO KARTING</strong>
             <small>SIMULATOR PROJECT</small>
@@ -40,7 +42,8 @@ export function App() {
                   <p className="eyebrow">DRIVING SESSION / CLUB CIRCUIT</p>
                   <h1>Drive</h1>
                   <p className="page-description">
-                    First-person kart driving with physics-authored wheel motion and an optional chase view.
+                    First-person kart driving with physics-authored wheel motion and an optional
+                    chase view.
                   </p>
                 </div>
                 <span className="session-chip">PRACTICE · RENTAL 4-STROKE</span>
@@ -66,8 +69,8 @@ export function App() {
               <p className="eyebrow">COMING IN A LATER STAGE</p>
               <h1>{activeSection === "garage" ? "Kart garage" : "Track selection"}</h1>
               <p>
-                This navigation entry is wired into the application shell. Its data and selection workflows are
-                intentionally deferred.
+                This navigation entry is wired into the application shell. Its data and selection
+                workflows are intentionally deferred.
               </p>
             </section>
           )}

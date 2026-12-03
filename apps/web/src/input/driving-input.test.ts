@@ -1,11 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { KeyboardGamepadInput } from "./driving-input";
 
-const controller = (args: {
-  axis?: number; throttle?: number; brake?: number; clutch?: number; up?: boolean; down?: boolean;
-} = {}): Gamepad => {
+const controller = (
+  args: {
+    axis?: number;
+    throttle?: number;
+    brake?: number;
+    clutch?: number;
+    up?: boolean;
+    down?: boolean;
+  } = {},
+): Gamepad => {
   const buttons = Array.from({ length: 8 }, () => ({
-    pressed: false, touched: false, value: 0,
+    pressed: false,
+    touched: false,
+    value: 0,
   }));
   buttons[0]!.value = args.clutch ?? 0;
   buttons[4]!.pressed = args.down ?? false;
@@ -15,9 +24,15 @@ const controller = (args: {
   buttons[6]!.value = args.brake ?? 0;
   buttons[7]!.value = args.throttle ?? 0;
   return {
-    id: "test-gamepad", index: 0, connected: true, mapping: "standard",
-    axes: [args.axis ?? 0, 0, 0, 0], buttons,
-    vibrationActuator: null, hapticActuators: [], timestamp: 0,
+    id: "test-gamepad",
+    index: 0,
+    connected: true,
+    mapping: "standard",
+    axes: [args.axis ?? 0, 0, 0, 0],
+    buttons,
+    vibrationActuator: null,
+    hapticActuators: [],
+    timestamp: 0,
   } as unknown as Gamepad;
 };
 
@@ -53,7 +68,9 @@ describe("keyboard and Gamepad input adapter", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyR" }));
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyX" }));
     expect(adapter.sample().command).toMatchObject({
-      shiftUp: true, shiftDown: true, clutch: 1,
+      shiftUp: true,
+      shiftDown: true,
+      clutch: 1,
     });
     expect(adapter.consumeResetRequest()).toBe(true);
     expect(adapter.consumeResetRequest()).toBe(false);

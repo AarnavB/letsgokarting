@@ -238,7 +238,9 @@ export function DrivingViewport() {
           CLUB CIRCUIT <i>/</i> {cameraMode.toUpperCase()} CAM
         </span>
         <span className="viewport-corner viewport-corner-bottom" aria-hidden="true">
-          {ready ? "SIMULATION RUNNING · W / A / S / D · R RESET · C CAMERA" : "INITIALIZING SIMULATION"}
+          {ready
+            ? "SIMULATION RUNNING · W / A / S / D · R RESET · C CAMERA"
+            : "INITIALIZING SIMULATION"}
         </span>
         {ready ? (
           <span className="runtime-indicator">

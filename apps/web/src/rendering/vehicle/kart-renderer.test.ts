@@ -9,11 +9,11 @@ import {
 } from "@letsgokarting/simulation";
 import { createKartRenderer } from "./kart-renderer";
 
-const corners: readonly WheelCorner[] = [
-  "front-left", "front-right", "rear-left", "rear-right",
-];
+const corners: readonly WheelCorner[] = ["front-left", "front-right", "rear-left", "rear-right"];
 
-function snapshot(kart: (typeof KART_CONFIGURATIONS)[keyof typeof KART_CONFIGURATIONS]): SimulationSnapshot {
+function snapshot(
+  kart: (typeof KART_CONFIGURATIONS)[keyof typeof KART_CONFIGURATIONS],
+): SimulationSnapshot {
   const wheels = {} as Record<WheelCorner, WheelRenderPose>;
   for (const corner of corners) {
     const hub = kart.wheels[corner].hubPositionLocalM;
@@ -46,27 +46,30 @@ describe("procedural kart renderer", () => {
   const renderers: Array<{ dispose: () => void }> = [];
   afterEach(() => renderers.splice(0).forEach((renderer) => renderer.dispose()));
 
-  it.each(Object.values(KART_CONFIGURATIONS))("creates complete model parts for $displayName", (kart) => {
-    const renderer = createKartRenderer(kart);
-    renderers.push(renderer);
-    const names: string[] = [];
-    renderer.root.traverse((object) => names.push(object.name));
-    expect(names).toContain("kart-main-chassis-pan");
-    expect(names).toContain("kart-nose-fairing");
-    expect(names).toContain("kart-side-pod--1");
-    expect(names).toContain("kart-front-bumper");
-    expect(names).toContain("kart-rear-bumper");
-    expect(names).toContain("kart-seat-base");
-    expect(names).toContain("kart-steering-wheel");
-    expect(names).toContain("kart-rear-axle");
-    expect(names).toContain("kart-engine-crankcase");
-    expect(Object.keys(renderer.wheelVisuals)).toHaveLength(4);
-    for (const corner of corners) {
-      expect(renderer.wheelVisuals[corner].tyre.geometry.parameters.radiusTop).toBeCloseTo(
-        kart.wheels[corner].tyre.radiusM,
-      );
-    }
-  });
+  it.each(Object.values(KART_CONFIGURATIONS))(
+    "creates complete model parts for $displayName",
+    (kart) => {
+      const renderer = createKartRenderer(kart);
+      renderers.push(renderer);
+      const names: string[] = [];
+      renderer.root.traverse((object) => names.push(object.name));
+      expect(names).toContain("kart-main-chassis-pan");
+      expect(names).toContain("kart-nose-fairing");
+      expect(names).toContain("kart-side-pod--1");
+      expect(names).toContain("kart-front-bumper");
+      expect(names).toContain("kart-rear-bumper");
+      expect(names).toContain("kart-seat-base");
+      expect(names).toContain("kart-steering-wheel");
+      expect(names).toContain("kart-rear-axle");
+      expect(names).toContain("kart-engine-crankcase");
+      expect(Object.keys(renderer.wheelVisuals)).toHaveLength(4);
+      for (const corner of corners) {
+        expect(renderer.wheelVisuals[corner].tyre.geometry.parameters.radiusTop).toBeCloseTo(
+          kart.wheels[corner].tyre.radiusM,
+        );
+      }
+    },
+  );
 
   it("binds all four wheel world positions, steering transforms and spin to physics snapshots", () => {
     const kart = KART_CONFIGURATIONS.shifter125;

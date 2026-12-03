@@ -117,8 +117,7 @@ export class KeyboardGamepadInput {
 
     const gamepadShiftUp = this.buttonPressed(gamepad, 5);
     const gamepadShiftDown = this.buttonPressed(gamepad, 4);
-    const shiftUp =
-      this.shiftUpRequested || (gamepadShiftUp && !this.previousGamepadShiftUp);
+    const shiftUp = this.shiftUpRequested || (gamepadShiftUp && !this.previousGamepadShiftUp);
     const shiftDown =
       this.shiftDownRequested || (gamepadShiftDown && !this.previousGamepadShiftDown);
     this.previousGamepadShiftUp = gamepadShiftUp;
@@ -126,18 +125,14 @@ export class KeyboardGamepadInput {
     this.shiftUpRequested = false;
     this.shiftDownRequested = false;
 
-    const steering =
-      Math.abs(gamepadSteering) > 0 ? gamepadSteering : keyboardSteering;
+    const steering = Math.abs(gamepadSteering) > 0 ? gamepadSteering : keyboardSteering;
     const command: InputCommand = Object.freeze({
       steering: Math.min(1, Math.max(-1, steering)),
       throttle: Math.max(keyboardThrottle, gamepadThrottle),
       brake: Math.max(keyboardBrake, gamepadBrake),
       shiftUp,
       shiftDown,
-      clutch: Math.max(
-        Number(this.pressedCodes.has(this.bindings.clutch)),
-        clutchButton,
-      ),
+      clutch: Math.max(Number(this.pressedCodes.has(this.bindings.clutch)), clutchButton),
     });
     return Object.freeze({ command, gamepadConnected: gamepad !== null });
   }
@@ -150,7 +145,7 @@ export class KeyboardGamepadInput {
     const clamped = Math.min(1, Math.max(-1, value));
     const magnitude = Math.abs(clamped);
     if (magnitude <= this.deadzone) return 0;
-    return Math.sign(clamped) * (magnitude - this.deadzone) / (1 - this.deadzone);
+    return (Math.sign(clamped) * (magnitude - this.deadzone)) / (1 - this.deadzone);
   }
 
   private buttonValue(gamepad: Gamepad | null, index: number): number {

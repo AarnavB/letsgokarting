@@ -455,7 +455,6 @@ h1 {
   text-shadow: 0 1px 2px rgb(0 0 0 / 50%);
 }
 
-
 /* Physics-driven cockpit viewport */
 .driving-panel {
   overflow: hidden;
@@ -515,7 +514,7 @@ h1 {
   cursor: pointer;
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .driving-mode-switch button:hover {
@@ -535,7 +534,7 @@ h1 {
   color: #aab7ba;
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .fov-control input {
@@ -583,7 +582,7 @@ h1 {
   color: #d6e6c3;
   font-size: 8px;
   font-weight: 800;
-  letter-spacing: .11em;
+  letter-spacing: 0.11em;
   pointer-events: none;
 }
 
@@ -611,7 +610,7 @@ h1 {
 
 .driving-viewport .viewport-message strong {
   font-size: 14px;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
 }
 
 .driving-viewport .viewport-message > span:last-child {

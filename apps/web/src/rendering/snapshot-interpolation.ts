@@ -30,10 +30,16 @@ function interpolateWheelSet(
     const a = previous[corner];
     const b = current[corner];
     const rotationA = new THREE.Quaternion(
-      a.pose.rotation.x, a.pose.rotation.y, a.pose.rotation.z, a.pose.rotation.w,
+      a.pose.rotation.x,
+      a.pose.rotation.y,
+      a.pose.rotation.z,
+      a.pose.rotation.w,
     );
     const rotationB = new THREE.Quaternion(
-      b.pose.rotation.x, b.pose.rotation.y, b.pose.rotation.z, b.pose.rotation.w,
+      b.pose.rotation.x,
+      b.pose.rotation.y,
+      b.pose.rotation.z,
+      b.pose.rotation.w,
     );
     rotationA.slerp(rotationB, alpha);
     result[corner] = Object.freeze({
@@ -44,7 +50,10 @@ function interpolateWheelSet(
           z: THREE.MathUtils.lerp(a.pose.position.z, b.pose.position.z, alpha),
         }),
         rotation: Object.freeze({
-          x: rotationA.x, y: rotationA.y, z: rotationA.z, w: rotationA.w,
+          x: rotationA.x,
+          y: rotationA.y,
+          z: rotationA.z,
+          w: rotationA.w,
         }),
       }),
       spinAngleRad: interpolateAngle(a.spinAngleRad, b.spinAngleRad, alpha),
