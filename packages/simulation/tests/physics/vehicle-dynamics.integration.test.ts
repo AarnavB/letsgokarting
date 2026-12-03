@@ -142,6 +142,12 @@ describe("four-wheel Rapier integration", () => {
     expect(Object.isFrozen(snapshot?.wheelDynamics)).toBe(true);
     expect(Object.isFrozen(snapshot?.wheelDynamics?.["front-left"])).toBe(true);
     expect(Object.isFrozen(snapshot?.wheelDynamics?.["front-left"].contactPointWorldM)).toBe(true);
+    expect(snapshot?.wheelDynamics?.["front-left"].tyreRadiusM).toBe(
+      DEFAULT_KART_DEFINITION.wheels["front-left"].tyre.radiusM,
+    );
+    expect(snapshot?.wheelDynamics?.["front-left"].tyreWidthM).toBe(
+      DEFAULT_KART_DEFINITION.wheels["front-left"].tyre.widthM,
+    );
     expect(snapshot?.wheelDynamics?.["front-left"]).not.toHaveProperty("temperatureC");
     expect(snapshot?.telemetry).toBeUndefined();
   });

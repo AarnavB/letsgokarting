@@ -711,6 +711,8 @@ export class DeterministicSimulation implements SimulationPort {
         });
         wheelDynamics[corner] = Object.freeze({
           corner,
+          tyreRadiusM: definition.tyre.radiusM,
+          tyreWidthM: definition.tyre.widthM,
           inContact: false,
           normalLoadN: 0,
           angularVelocityRadPerS: state.angularVelocityRadPerS,
@@ -730,6 +732,8 @@ export class DeterministicSimulation implements SimulationPort {
         const data = wheelData[corner];
         wheelDynamics[corner] = Object.freeze({
           corner,
+          tyreRadiusM: definition.tyre.radiusM,
+          tyreWidthM: definition.tyre.widthM,
           inContact: data.inContact,
           normalLoadN: data.normalLoadN,
           angularVelocityRadPerS: state.angularVelocityRadPerS,

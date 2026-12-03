@@ -1,6 +1,6 @@
 # Simulator Architecture
 
-**Status:** Architecture baseline, workspace, and deterministic simulation foundation implemented  
+**Status:** Architecture baseline, workspace, deterministic simulation, and four-wheel vehicle foundation implemented  
 **Scope:** Documentation and compile-time data contracts only. No runtime physics or game loop is implemented in this change.
 
 ## 1. Repository assessment
@@ -304,7 +304,7 @@ The eventual GitHub Actions workflow should install dependencies from the commit
 - Add the chassis body, track ground collision, input latching, and snapshot production.
 - Test timestep behavior and basic collision integration before adding tyre complexity.
 
-### Stage 3 — Vehicle kinematics and four-wheel dynamics
+### Stage 3 — Vehicle kinematics and four-wheel dynamics (implemented in this change)
 - Add wheel contact queries and four separate wheel states.
 - Implement and test Ackermann steering geometry.
 - Add per-wheel slip kinematics and a brush/Fiala tyre force model.
@@ -402,10 +402,46 @@ A completed `SimulationSnapshot` contains:
 - Immutable world-space acceleration calculated from the linear-velocity change across that fixed step.
 - The normalized input command latched at the start of that tick.
 
-Wheel render poses and full vehicle telemetry remain optional future extensions; this stage does not fabricate wheel, tyre, engine, or gearbox data.
+Per-wheel render poses and wheel-dynamics snapshots are implemented in Section 14. Engine, gearbox, and tyre-temperature telemetry remain absent until their dedicated systems are implemented.
 
 ### Testing scope and limitations
 
 Vitest covers runtime initialization, gravity, ground collision, fixed-step accumulation, multi-step frames, same-runtime repeatability, snapshot timing/immutability, input latching, overload visibility, reset, disposal, and subscriber isolation. Repeatability is intentionally scoped to identical initial state and inputs in the same runtime; the installed non-deterministic compatibility build does not promise bit-identical results across different hardware or runtimes.
 
-The cuboid chassis and ground only validate the simulation foundation. Vehicle handling, wheel/tyre dynamics, steering, suspension, powertrain, track geometry/collision, cross-platform deterministic execution, rendering interpolation, worker execution, and browser visibility/pause integration remain out of scope.
+The cuboid chassis and flat ground remain a temporary integration surface rather than a completed circuit. The vehicle kinematics and four-wheel tyre-force foundation is documented in Section 14. Powertrain, tyre-temperature evolution, suspension, track geometry/collision, cross-platform bit-identical execution, rendering interpolation, worker execution, and browser visibility/pause integration remain out of scope.
+
+
+## 14. Vehicle kinematics and four-wheel dynamics foundation
+
+This stage adds the first wheel/tyre force layer to the deterministic Rapier chassis. It reuses the existing `KartDefinition`, `SteeringDefinition`, `WheelDefinition`, `TyreDefinition`, `WheelSet`, `InputCommand` and `SimulationSnapshot` contracts. The baseline kart is configuration data only; callers may supply another compatible `KartDefinition` to the asynchronous simulation factory. Powertrain data is optional until the powertrain stage.
+
+### Coordinates and force signs
+
+- Chassis-local axes are right-handed: +X right, +Y up, -Z forward.
+- Positive normalized steering means a left turn. Front-left is inside for left turns; front-right is inside for right turns.
+- Positive wheel longitudinal velocity is along wheel-forward. Positive slip ratio means tyre peripheral speed exceeds road speed (traction); braking slip is negative.
+- Positive lateral velocity is toward wheel-right. Positive slip angle yields a restoring negative lateral tyre force.
+- Contact force vectors are expressed in world coordinates and applied to the chassis at the measured world contact point.
+
+### Ackermann and wheel kinematics
+
+- The pure Ackermann function maps normalized steering to a bounded center road-wheel angle, computes ideal inside/outside angles, and blends with parallel steering using `ackermannFactor` (1 = ideal Ackermann, 0 = parallel).
+- Four independent wheel states follow the existing corner-keyed `WheelSet`. Each wheel uses its own configured hub transform, tyre radius/width, steering eligibility, angular speed and spin angle.
+- Hub velocity is `v + ω × r`. The chassis orientation and per-wheel steering angle transform wheel-forward and wheel-right; when a contact normal is available, the wheel axes are projected into its tangent plane.
+- Longitudinal slip ratio uses the difference between wheel peripheral speed and wheel-point longitudinal speed. Slip angle uses the lateral/longitudinal wheel-point velocity. Both use a 0.5 m/s denominator floor to avoid low-speed singularities.
+
+### Contact, load transfer and force application
+
+1. Every wheel casts a separate Rapier ray from its configured hub along chassis-down for at most its configured tyre radius plus a small numerical tolerance. The query excludes the chassis rigid body. A miss is recorded as airborne with null contact point/normal, zero normal load and zero tyre force.
+2. Normal loads use the configured center-of-mass projection between actual hub coordinates plus quasi-static longitudinal `m·a·h / wheelbase` and lateral load transfer split across the front and rear axle tracks. Acceleration is sampled from the previous completed fixed tick so the load calculation has no same-tick algebraic dependency. Contacting wheels share the positive support demand; airborne corners remain exactly zero. This is a rigid-chassis approximation, not independent suspension or chassis-roll simulation.
+3. The tyre module calculates each wheel's longitudinal and lateral forces independently. Surface grip defaults to the configured peak coefficient on the temporary ground; track surface lookup is not implemented yet.
+4. The resultant tyre force is constrained by a friction circle `hypot(Fx, Fy) <= μ·Fz`. Normal and tyre force vectors are applied at each wheel's actual world contact point with Rapier `RigidBody.addForceAtPoint`, preserving each contact's moment arm. Rapier then integrates the chassis with the unchanged 1/120-second timestep.
+5. Wheel angular speed integrates tyre reaction torque and configured per-wheel service-brake torque at the same fixed timestep. There is no drive torque: `throttle` is latched but currently has no physical effect.
+
+### Tyre model and limitations
+
+The pure Fiala/brush approximation uses the existing longitudinal stiffness, cornering stiffness, peak friction coefficient, rolling resistance and wheel normal load. Longitudinal force uses a stiffness-based smooth saturation; lateral force follows the cubic Fiala brush relation up to its saturation region. A final friction-circle projection enforces the combined grip limit. Zero normal load produces zero tyre force, and extreme slip inputs are bounded for numerical safety.
+
+The existing tyre temperature configuration is retained but no temperature state is integrated or published. Snapshots include deeply frozen per-wheel render poses and wheel-dynamics records with contact, point velocity, resolved wheel velocities, slip, normal load, forces, steering, wheel spin, and configured tyre dimensions. No engine RPM, gear, clutch state, or tyre temperature is fabricated.
+
+The baseline coefficients and load-transfer model are starting assumptions rather than a calibrated real-world kart setup. Suspension travel, chassis roll, tyre transient relaxation, camber thrust, track material lookup, engine/powertrain, thermal evolution, a completed circuit, rendering, and camera integration remain future work.

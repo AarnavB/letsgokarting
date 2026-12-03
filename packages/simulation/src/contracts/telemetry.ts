@@ -31,6 +31,8 @@ export interface WheelTelemetry {
 
 /** Snapshot form of wheel telemetry before a thermal model exists. */
 export interface WheelDynamicsSnapshot extends Omit<WheelTelemetry, "temperatureC"> {
+  readonly tyreRadiusM: number;
+  readonly tyreWidthM: number;
   readonly hubPositionWorldM: Vec3;
   readonly pointVelocityWorldMps: Vec3;
   readonly longitudinalVelocityMps: number;
