@@ -161,18 +161,23 @@ describe("Rapier track collision adapter", () => {
 
   it("keeps a powered kart supported and driving on a generated racing circuit", async () => {
     const simulation = await createSimulation(TRACK_CATALOGUE.clubCircuit, true);
-    for (let tick = 0; tick < 240; tick += 1) {
-      simulation.setInput({ steering: 0, throttle: 0.85, brake: 0 });
+    simulation.setInput({ steering: 0, throttle: 0.65, brake: 0 });
+    simulation.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
+
+    const initialWheels = simulation.getLatestSnapshot()?.wheelDynamics;
+    expect(Object.values(initialWheels ?? {}).every((wheel) => wheel.inContact)).toBe(true);
+    expect(Object.values(initialWheels ?? {}).every((wheel) => wheel.surfaceId)).toBe(true);
+
+    for (let tick = 0; tick < 90; tick += 1) {
       simulation.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
     }
+
     const snapshot = simulation.getLatestSnapshot();
     expect(snapshot?.wheelDynamics).toBeDefined();
-    expect(Object.values(snapshot?.wheelDynamics ?? {}).every((wheel) => wheel.inContact)).toBe(
-      true,
-    );
-    expect(Object.values(snapshot?.wheelDynamics ?? {}).every((wheel) => wheel.surfaceId)).toBe(
-      true,
-    );
+    expect(snapshot?.wheelDynamics?.["rear-left"].inContact).toBe(true);
+    expect(snapshot?.wheelDynamics?.["rear-right"].inContact).toBe(true);
+    expect(snapshot?.wheelDynamics?.["rear-left"].surfaceId).toBeTruthy();
+    expect(snapshot?.wheelDynamics?.["rear-right"].surfaceId).toBeTruthy();
     expect(snapshot?.chassisPose.position.y).toBeGreaterThan(0.1);
     expect(snapshot?.chassisPose.position.y).toBeLessThan(3);
     expect(

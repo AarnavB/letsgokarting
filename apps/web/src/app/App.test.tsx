@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { App } from "./App";
 
 describe("application shell", () => {
-  it("renders the driving workspace and placeholder viewport", () => {
+  it("renders the driving workspace and labelled 3D track viewport", () => {
     render(<App />);
 
     expect(screen.getByRole("heading", { name: "Drive", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "3D racing viewport placeholder" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Simulator viewport panel" })).toBeInTheDocument();
+    expect(screen.getByText("CLUB CIRCUIT / ORBIT CAM")).toBeInTheDocument();
     expect(screen.getByText("NO SESSION ACTIVE")).toBeInTheDocument();
   });
 

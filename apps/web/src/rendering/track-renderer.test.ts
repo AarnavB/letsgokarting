@@ -25,9 +25,14 @@ describe("Three.js track renderer adapter", () => {
 
     expect(position.count).toBe(geometry.roadVertices.length);
     expect(normal.count).toBe(geometry.roadVertexNormals.length);
-    expect(Array.from(position.array)).toEqual(
+    const canonicalPositions = new Float32Array(
       geometry.roadVertices.flatMap((vertex) => [vertex.x, vertex.y, vertex.z]),
     );
+    const canonicalNormals = new Float32Array(
+      geometry.roadVertexNormals.flatMap((normal) => [normal.x, normal.y, normal.z]),
+    );
+    expect(Array.from(position.array)).toEqual(Array.from(canonicalPositions));
+    expect(Array.from(normal.array)).toEqual(Array.from(canonicalNormals));
     expect(Array.from(index?.array ?? [])).toEqual(geometry.roadIndices);
     expect(resource.roadMesh.geometry.groups.reduce((sum, group) => sum + group.count, 0)).toBe(
       geometry.roadIndices.length,
