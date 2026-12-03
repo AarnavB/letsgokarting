@@ -47,10 +47,19 @@ export interface WheelRenderPose {
   readonly spinAngleRad: number;
 }
 
+/**
+ * Immutable physics state captured after a completed fixed step.
+ * Wheel render poses and full vehicle telemetry are added by later vehicle-system stages.
+ */
 export interface SimulationSnapshot {
   readonly tick: number;
   readonly simulationTimeS: number;
   readonly chassisPose: Pose3;
-  readonly wheels: WheelSet<WheelRenderPose>;
-  readonly telemetry: VehicleTelemetry;
+  readonly linearVelocityWorldMps: Vec3;
+  readonly angularVelocityWorldRadPerS: Vec3;
+  readonly accelerationWorldMps2: Vec3;
+  /** The input command latched at the beginning of this snapshot's physics tick. */
+  readonly input: InputCommand;
+  readonly wheels?: WheelSet<WheelRenderPose>;
+  readonly telemetry?: VehicleTelemetry;
 }
