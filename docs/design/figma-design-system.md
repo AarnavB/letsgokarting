@@ -1,6 +1,6 @@
-# Let's Go Karting — Figma Design System Specification
+# Let's Go Karting — Design System & Prototype Specification
 
-> **Stage:** Design-system and product UI specification  
+> **Stage:** Stage 8 visual design reference — source-controlled prototype delivered; native Figma authoring deferred  
 > **Repository baseline:** `main` at `c33afb403ec335f9f7f707d38ed515974e57bae5`  
 > **Figma file:** [Let's Go Karting — Racing Simulator Design System](https://www.figma.com/design/XGoEzSny3KHYE5mFSKadzl)  
 > **Figma file status:** Created, but currently contains only the default empty `Page 1`. Editable pages, variables, components and screens have **not** yet been authored because the Figma MCP Starter-plan tool-call limit was reached during discovery. The layouts and tokens below are the build specification, not a claim that those Figma assets already exist.
@@ -345,6 +345,10 @@ The source comments explicitly state that public kart presets are example simula
  
 **Blocking issue:** Figma MCP rejected a subsequent read-only `use_figma` request with the explicit error that the Figma MCP Starter-plan tool-call limit had been reached. The account reports one Starter team plan and a View seat. The Figma file itself was created, but no editable design objects have been added. The plugin error and workaround status were submitted to Figma feedback; no rate-limit bypass was attempted.
 
+### Source-controlled visual prototype status
+
+The standalone browser prototype is now implemented under `docs/design/prototype/`. It contains all nine screen concepts, the reusable visual component library, foundations, responsive examples, conditional HUD variants and local SVG artwork. It is a source-controlled design reference only; it does not implement React screens or change simulator behaviour. See Section 11 for the file map and usage notes.
+
 ### Scope boundaries
 
 - This stage creates design assets and this specification only. React screens, CSS tokens, routing, controls, rendering changes, simulation telemetry changes, lap timing and race-session logic are out of scope.
@@ -360,3 +364,87 @@ The source comments explicitly state that public kart presets are example simula
 - `packages/simulation/src/track/catalogue.ts` — authored three-track catalogue, display names, IDs and geometry inputs.
 - `packages/simulation/src/contracts/telemetry.ts` — input, engine, wheel, vehicle and simulation snapshot telemetry contracts.
 - `packages/simulation/src/contracts/track.ts` and `packages/simulation/src/track/*` — track definitions and canonical geometry pipeline.
+
+
+## 11. Source-controlled prototype handoff
+
+### 11.1 Directory structure
+
+```text
+docs/design/prototype/
+  index.html
+  tokens.css
+  components.css
+  screens.css
+  prototype.js
+  validate.mjs
+  assets/
+    kart-rental.svg
+    kart-sprint.svg
+    kart-shifter.svg
+    track-club.svg
+    track-grand.svg
+    track-technical.svg
+    track-scene.svg
+```
+
+### 11.2 Running the prototype
+
+Open `docs/design/prototype/index.html` directly in a current browser. The experience is a static, offline-first visual showcase; it requires no backend, build process, package install, CDN, paid service, external image API or external font API. Styles, script and vector assets load through relative local paths. Inter is requested from the local system font stack, with an installed system sans-serif fallback when Inter is unavailable.
+
+Vanilla JavaScript provides navigation between design sections and all nine screen concepts, selected kart and track state, conditional HUD gear rendering, confirmation dialogs, range and toggle states, and preview frame switching.
+
+### 11.3 Design tokens
+
+`tokens.css` is the central token source for:
+
+- Colors and semantics: `--bg`, `--nav`, `--panel`, `--lime`, `--text`, `--muted`, `--border`, `--positive`, `--warning`, `--critical`, `--unavailable`.
+- Typography: `--font`, `--mono`, `--fs-*`, `--fw-*`, `--lh-*`, `--tracking-wide`.
+- Spacing: `--space-1` through `--space-20`.
+- Corner radii: `--r-none`, `--r-xs`, `--r-sm`, `--r-md`, `--r-lg`, `--r-xl`, `--r-pill`.
+- Borders and shadows: `--hairline`, `--stroke`, `--stroke-strong`, `--shadow-panel`, `--shadow-float`, `--focus-shadow`.
+- Component dimensions and layout: `--control-sm`, `--control-md`, `--control-lg`, `--nav-width`, `--content-max`.
+- Motion: `--fast`, `--standard`.
+
+`components.css` consumes these tokens for reusable controls and common states; `screens.css` defines compositions and responsive behaviour. The application CSS and React runtime have not been modified. The CSS variable set is the handoff source for a future app implementation, not a claim that the product runtime currently consumes these tokens.
+
+### 11.4 Component inventory
+
+The browser component library demonstrates:
+
+- Primary, secondary and ghost buttons, sizes, hover, focus and disabled states.
+- Navigation items and active / disabled appearance.
+- Kart and track selection cards, selected state and catalogue labels.
+- Segmented controls, toggles and range sliders.
+- Speed display, RPM bar with configured redline, sequential gear display.
+- Individual FL, FR, RL and RR tyre temperature indicators with normal / warning / critical visual examples.
+- Lap timing, throttle and brake indicators, telemetry cards and track minimap.
+- Confirmation modal and neutral / positive / warning / critical / unavailable badges.
+
+### 11.5 Screen concepts
+
+All nine requested compositions are included in the Product screens section: main menu, kart selection, track selection, kart garage/configuration, first-person driving HUD, pause menu, settings, race results and detailed telemetry dashboard. Component library, foundations and responsive layouts are separate showcase sections available from the left navigation.
+
+Kart and circuit cards use the actual repository catalogue names. Local SVG artwork is illustrative. The circuit map drawings are schematic and not to scale; no distance, lap record, corner count or unverified circuit measurement is displayed.
+
+### 11.6 Responsive rules
+
+Use the top preview controls for 1600 px desktop, 1280 px compact desktop, 768 px tablet and 390 px mobile. `screens.css` adapts navigation, content grids, selection cards, settings layout, telemetry panels and HUD overlays. At tablet width the side navigation collapses to a compact top navigation and cards reflow. At mobile width the UI becomes single-column, the navigation is horizontally scrollable, touch controls remain full-sized, the telemetry grid stacks, and the four tyre cells move to a compact four-across strip. The compact HUD retains speed, RPM, gear where relevant, lap context, circuit map, tyre positions and both pedal indicators.
+
+### 11.7 HUD variants and sample-data policy
+
+The default driving preview is the single-speed variant. Rental 4-stroke and 2-stroke sprint kart both hide the gear component completely; they do not display a neutral badge, a fixed gear number or a disabled gear selector. Selecting the 125cc shifter kart displays the sequential example with gear 4 / 6 and its configured RPM ceiling.
+
+All numeric values in the static cockpit and result examples are illustrative. The prominent `DEMO DATA — NOT LIVE TELEMETRY` warning is repeated in the driving and results concepts and the telemetry dashboard. The current simulation contracts provide speed, engine RPM, gear, input and wheel dynamics fields but do not provide tyre temperature evolution or race-session lap timing. Those fields are explicitly described as demo-only, unavailable or not implemented. No telemetry or physics implementation has been changed in this stage.
+
+### 11.8 CI validation
+
+`validate.mjs` uses Node.js built-ins only. It checks required files, all nine screen identifiers, showcase sections, repository kart/track names, key HUD data labels, conditional gear display, token and component selectors, responsive breakpoints, local HTML references, SVG structure and JavaScript syntax. The existing GitHub Actions workflow runs this validator after the standard repository checks on Node.js 24.
+
+### 11.9 Future Figma recreation
+
+Native Figma authoring remains **deferred, not completed**. The Figma Design file linked at the top of this document was created, but remains empty because the earlier Starter-plan Figma MCP tool-call limit prevented creating native pages, variables, components or screens. The source-controlled prototype does not imply those objects exist in Figma.
+
+When Figma work is revisited, reuse the existing file; create the five pages described in Section 3; translate the CSS token system into primitive and semantic Figma variables; create editable component sets from Section 6; build the nine screens using component instances and native text/vector layers; apply Auto Layout and responsive constraints based on Section 7; and visually compare the result against this browser prototype. Preserve the rule that the single-speed HUD omits the gear component entirely while the sequential variant conditionally includes it. Preserve every demo-data and unavailable-telemetry disclaimer.
+
+The local browser prototype is the current source-controlled visual reference. Native Figma assets remain a future task.
