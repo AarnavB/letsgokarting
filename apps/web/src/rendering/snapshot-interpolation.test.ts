@@ -36,7 +36,7 @@ describe("physics snapshot interpolation", () => {
             spinAngleRad: -3.1,
           },
         ]),
-      ) as SimulationSnapshot["wheels"],
+      ) as NonNullable<SimulationSnapshot["wheels"]>,
     };
     const result = interpolateSimulationSnapshots(previous, current, 0.5);
     expect(result.chassisPose.position).toEqual({ x: 2, y: 2, z: -1 });
