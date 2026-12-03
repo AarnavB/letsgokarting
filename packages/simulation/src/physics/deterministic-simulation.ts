@@ -487,7 +487,24 @@ export class DeterministicSimulation implements SimulationPort {
       nearestNormal = normalizeVec3(normal);
     }
 
-    if (nearestNormal === null) return null;
+    if (nearestNormal === null) {
+      if (hubPositionWorldM.y < radiusM + 0.025 && hubPositionWorldM.y > -0.1) {
+        throw new Error(
+          `Wheel ray missed near ground: ${JSON.stringify({
+            hubPositionWorldM,
+            downDirectionWorld,
+            maxToi,
+            queryColliderCount: this.wheelQueryColliders.length,
+            surfaces: this.wheelQueryColliders.map((collider) => ({
+              handle: collider.handle,
+              translation: collider.translation(),
+              parentHandle: collider.parent()?.handle,
+            })),
+          })}`,
+        );
+      }
+      return null;
+    }
     return {
       point: freezeVec3(ray.pointAt(nearestTimeOfImpact)),
       normal: freezeVec3(nearestNormal),
