@@ -19,6 +19,40 @@ export interface FialaTyreForces {
   readonly frictionUtilization: number;
 }
 
+/**
+ * Convert a configured brush stiffness into an unconditionally bounded effective stiffness for
+ * one fixed-step update. This is the closed-form implicit update for a linear slip spring coupled
+ * to an effective inverse mass, expressed using the model's slip-velocity scale.
+ */
+export function calculateImplicitBrushStiffness(
+  configuredStiffness: number,
+  effectiveInverseMass: number,
+  slipVelocityScaleMps: number,
+  timestepSeconds: number,
+): number {
+  const values = [
+    configuredStiffness,
+    effectiveInverseMass,
+    slipVelocityScaleMps,
+    timestepSeconds,
+  ];
+  if (values.some((value) => !Number.isFinite(value))) {
+    throw new RangeError("Implicit tyre stiffness inputs must be finite.");
+  }
+  if (
+    configuredStiffness <= 0 ||
+    effectiveInverseMass < 0 ||
+    slipVelocityScaleMps <= 0 ||
+    timestepSeconds <= 0
+  ) {
+    throw new RangeError("Implicit tyre stiffness requires positive stiffness, scale and timestep.");
+  }
+
+  const coupling = (timestepSeconds * configuredStiffness * effectiveInverseMass) /
+    slipVelocityScaleMps;
+  return configuredStiffness / (1 + coupling);
+}
+
 const MAX_SLIP_ANGLE_RAD = 1.45;
 const ROLLING_RESISTANCE_LOW_SPEED_MPS = 0.05;
 

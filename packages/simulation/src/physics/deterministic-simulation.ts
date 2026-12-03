@@ -15,6 +15,7 @@ import {
   addVec3,
   calculateAckermannSteering,
   calculateFialaTyreForces,
+  calculateImplicitBrushStiffness,
   calculateWheelKinematics,
   calculateWheelNormalLoads,
   chassisDownDirectionWorld,
@@ -611,14 +612,59 @@ export class DeterministicSimulation implements SimulationPort {
 
       const inContact = contacts[corner];
       const normalLoadN = inContact ? normalLoads[corner] : 0;
+      const longitudinalSlipVelocityScaleMps = Math.max(
+        Math.abs(wheelKinematics.longitudinalVelocityMps),
+        Math.abs(
+          this.wheelStates[corner].angularVelocityRadPerS * tyre.radiusM,
+        ),
+        0.5,
+      );
+      const lateralSlipVelocityScaleMps = Math.max(
+        Math.abs(wheelKinematics.longitudinalVelocityMps),
+        0.5,
+      );
+      const com = this.kart.chassis.centerOfMassLocalM;
+      const yawInertia =
+        this.kart.chassis.yawInertiaKgM2 ??
+        (this.kart.chassis.massKg *
+          (this.kart.chassis.dimensions.lengthM ** 2 +
+            this.kart.chassis.dimensions.widthM ** 2)) /
+          12;
+      const longitudinalYawLeverM =
+        definition.hubPositionLocalM.x - com.x;
+      const lateralYawLeverM =
+        definition.hubPositionLocalM.z - com.z;
+      const longitudinalEffectiveInverseMass =
+        1 / this.kart.chassis.massKg +
+        tyre.radiusM ** 2 / tyre.rotationalInertiaKgM2 +
+        longitudinalYawLeverM ** 2 / yawInertia;
+      const lateralEffectiveInverseMass =
+        1 / this.kart.chassis.massKg +
+        lateralYawLeverM ** 2 / yawInertia;
+
+      // The configured tyre stiffness is preserved as the model parameter. Its per-tick effective
+      // value is solved implicitly against wheel/chassis mass so a stiff brush does not destabilize
+      // the 120 Hz discrete update.
+      const effectiveLongitudinalStiffnessN = calculateImplicitBrushStiffness(
+        tyre.longitudinalStiffnessN,
+        longitudinalEffectiveInverseMass,
+        longitudinalSlipVelocityScaleMps,
+        dt,
+      );
+      const effectiveCorneringStiffnessNPerRad = calculateImplicitBrushStiffness(
+        tyre.corneringStiffnessNPerRad,
+        lateralEffectiveInverseMass,
+        lateralSlipVelocityScaleMps,
+        dt,
+      );
       const tyreForces = calculateFialaTyreForces({
         slipRatio: wheelKinematics.longitudinalSlipRatio,
         slipAngleRad: wheelKinematics.slipAngleRad,
         longitudinalVelocityMps: wheelKinematics.longitudinalVelocityMps,
         normalLoadN,
         peakFrictionCoefficient: tyre.peakFrictionCoefficient,
-        longitudinalStiffnessN: tyre.longitudinalStiffnessN,
-        corneringStiffnessNPerRad: tyre.corneringStiffnessNPerRad,
+        longitudinalStiffnessN: effectiveLongitudinalStiffnessN,
+        corneringStiffnessNPerRad: effectiveCorneringStiffnessNPerRad,
         rollingResistanceCoefficient: tyre.rollingResistanceCoefficient,
       });
 

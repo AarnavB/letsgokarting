@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { calculateFialaTyreForces } from "../../src/vehicle";
+import {
+  calculateFialaTyreForces,
+  calculateImplicitBrushStiffness,
+} from "../../src/vehicle";
 
 const baseline = {
   slipRatio: 0,
@@ -12,6 +15,29 @@ const baseline = {
 };
 
 describe("Fiala brush tyre force model", () => {
+  it("bounds effective brush stiffness for the fixed-step wheel/chassis mass coupling", () => {
+    const configuredStiffness = 24000;
+    const effectiveInverseMass = 0.62;
+    const slipVelocityScaleMps = 0.5;
+    const timestepSeconds = 1 / 120;
+    const effectiveStiffness = calculateImplicitBrushStiffness(
+      configuredStiffness,
+      effectiveInverseMass,
+      slipVelocityScaleMps,
+      timestepSeconds,
+    );
+
+    expect(effectiveStiffness).toBeGreaterThan(0);
+    expect(effectiveStiffness).toBeLessThan(configuredStiffness);
+    expect(
+      (timestepSeconds * effectiveStiffness * effectiveInverseMass) /
+        slipVelocityScaleMps,
+    ).toBeLessThan(1);
+    expect(() =>
+      calculateImplicitBrushStiffness(configuredStiffness, -1, 0.5, timestepSeconds),
+    ).toThrow(RangeError);
+  });
+
   it("produces force in the direction of traction slip and opposite lateral slip", () => {
     const traction = calculateFialaTyreForces({ ...baseline, slipRatio: 0.02 });
     const cornering = calculateFialaTyreForces({ ...baseline, slipAngleRad: 0.04 });
