@@ -30,6 +30,9 @@ jobs:
 
       - name: Run verification suite
         run: npm run check
+      - name: Validate standalone design prototype
+        run: node docs/design/prototype/validate.mjs
+
       - name: Smoke test Vite development server
         shell: bash
         run: |
