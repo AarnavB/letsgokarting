@@ -1,19 +1,64 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { generateTrackGeometry } from "@letsgokarting/simulation";
+import type { KartConfigurationId, TrackCatalogueKey } from "@letsgokarting/simulation";
 import { DrivingRuntime } from "../integration/DrivingRuntime";
-import { KeyboardGamepadInput } from "../input/driving-input";
+import { KeyboardGamepadInput, type KeyboardInputBindings } from "../input/driving-input";
 import { DrivingCameraController, type DrivingCameraMode } from "./camera/driver-camera";
 import { createKartRenderer, type KartRenderer } from "./vehicle/kart-renderer";
 import { TrackSceneRegistry } from "./track-renderer";
 
-export function DrivingViewport() {
+export interface DrivingViewportProps {
+  readonly kartId: KartConfigurationId;
+  readonly trackId: TrackCatalogueKey;
+  readonly cameraMode: DrivingCameraMode;
+  readonly fov: number;
+  readonly keyboardBindings: KeyboardInputBindings;
+  readonly gamepadDeadzone: number;
+  readonly paused?: boolean;
+  readonly hidden?: boolean;
+  readonly onCameraModeChange: (mode: DrivingCameraMode) => void;
+  readonly onRuntimeReady: (runtime: DrivingRuntime | null) => void;
+}
+
+export function DrivingViewport({
+  kartId,
+  trackId,
+  cameraMode,
+  fov,
+  keyboardBindings,
+  gamepadDeadzone,
+  paused = false,
+  hidden = false,
+  onCameraModeChange,
+  onRuntimeReady,
+}: DrivingViewportProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<DrivingCameraController | null>(null);
+  const inputRef = useRef<KeyboardGamepadInput | null>(null);
+  const pausedRef = useRef(paused);
+  const cameraModeRef = useRef(cameraMode);
+  const fovRef = useRef(fov);
   const [rendererError, setRendererError] = useState<string | null>(null);
-  const [cameraMode, setCameraMode] = useState<DrivingCameraMode>("cockpit");
-  const [fov, setFov] = useState(74);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    cameraModeRef.current = cameraMode;
+    cameraRef.current?.setMode(cameraMode);
+  }, [cameraMode]);
+
+  useEffect(() => {
+    fovRef.current = fov;
+    cameraRef.current?.setFov(fov);
+  }, [fov]);
+
+  useEffect(() => {
+    inputRef.current?.configure({ bindings: keyboardBindings, gamepadDeadzone });
+  }, [keyboardBindings, gamepadDeadzone]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -23,6 +68,7 @@ export function DrivingViewport() {
     let animationFrame = 0;
     let previousTimestamp = 0;
     let runtime: DrivingRuntime | null = null;
+    let runtimeNotified = false;
     let renderer: THREE.WebGLRenderer | null = null;
     let kartRenderer: KartRenderer | null = null;
     let cameraController: DrivingCameraController | null = null;
@@ -33,6 +79,7 @@ export function DrivingViewport() {
     scene.fog = new THREE.Fog("#91a3a7", 115, 420);
     const registry = new TrackSceneRegistry();
     const input = new KeyboardGamepadInput();
+    inputRef.current = input;
     let fallbackResize: (() => void) | null = null;
 
     const resize = () => {
@@ -48,16 +95,15 @@ export function DrivingViewport() {
     };
 
     const onCameraHotkey = (event: KeyboardEvent) => {
-      if (event.code !== "KeyC" || event.repeat) return;
-      const next = cameraController?.cameraMode === "cockpit" ? "chase" : "cockpit";
-      cameraController?.setMode(next);
-      setCameraMode(next);
+      if (event.code !== "KeyC" || event.repeat || event.target instanceof HTMLInputElement) return;
+      onCameraModeChange(cameraController?.cameraMode === "cockpit" ? "chase" : "cockpit");
     };
 
     const cleanup = () => {
       disposed = true;
       window.cancelAnimationFrame(animationFrame);
       input.dispose();
+      if (inputRef.current === input) inputRef.current = null;
       window.removeEventListener("keydown", onCameraHotkey);
       resizeObserver?.disconnect();
       if (fallbackResize) window.removeEventListener("resize", fallbackResize);
@@ -71,8 +117,10 @@ export function DrivingViewport() {
         else material.dispose();
       }
       runtime?.dispose();
+      if (runtimeNotified) onRuntimeReady(null);
       renderer?.dispose();
       renderer?.domElement.remove();
+      setReady(false);
     };
 
     const initialize = async () => {
@@ -89,10 +137,7 @@ export function DrivingViewport() {
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
         renderer.domElement.className = "driving-viewport-canvas";
-        renderer.domElement.setAttribute(
-          "aria-label",
-          "Real-time first-person Club Circuit driving view",
-        );
+        renderer.domElement.setAttribute("aria-label", "Real-time first-person kart driving view");
         host.appendChild(renderer.domElement);
 
         const groundGeometry = new THREE.PlaneGeometry(420, 420);
@@ -107,7 +152,7 @@ export function DrivingViewport() {
         ground.receiveShadow = true;
         scene.add(ground);
 
-        runtime = await DrivingRuntime.create({ kartId: "rentalFourStroke" });
+        runtime = await DrivingRuntime.create({ kartId, trackId });
         if (disposed) {
           runtime.dispose();
           return;
@@ -117,8 +162,8 @@ export function DrivingViewport() {
         kartRenderer = createKartRenderer(runtime.kartDefinition);
         scene.add(kartRenderer.root);
         cameraController = new DrivingCameraController(runtime.kartDefinition, {
-          initialMode: "cockpit",
-          fovDegrees: fov,
+          initialMode: cameraModeRef.current,
+          fovDegrees: fovRef.current,
         });
         cameraRef.current = cameraController;
         const initialSnapshot = runtime.latestSnapshot;
@@ -137,6 +182,8 @@ export function DrivingViewport() {
         resize();
         setRendererError(null);
         setReady(true);
+        onRuntimeReady(runtime);
+        runtimeNotified = true;
 
         const animate = (timestamp: number) => {
           if (disposed || !runtime || !renderer || !kartRenderer || !cameraController) return;
@@ -151,13 +198,18 @@ export function DrivingViewport() {
               : Math.min(Math.max((timestamp - previousTimestamp) / 1000, 0), 0.1);
           previousTimestamp = timestamp;
 
-          const gamepads =
-            typeof navigator.getGamepads === "function" ? Array.from(navigator.getGamepads()) : [];
-          const sample = input.sample(gamepads);
-          if (input.consumeResetRequest()) runtime.reset();
-          runtime.setInput(sample.command);
-          const alpha = runtime.advanceFrame(deltaSeconds);
-          const snapshot = runtime.getInterpolatedSnapshot(alpha);
+          let snapshot = runtime.latestSnapshot;
+          if (!pausedRef.current) {
+            const gamepads =
+              typeof navigator.getGamepads === "function"
+                ? Array.from(navigator.getGamepads())
+                : [];
+            const sample = input.sample(gamepads);
+            if (input.consumeResetRequest()) runtime.reset();
+            runtime.setInput(sample.command);
+            const alpha = runtime.advanceFrame(deltaSeconds);
+            snapshot = runtime.getInterpolatedSnapshot(alpha);
+          }
           kartRenderer.update(snapshot);
           cameraController.update(snapshot, deltaSeconds);
           renderer.render(scene, cameraController.camera);
@@ -169,26 +221,21 @@ export function DrivingViewport() {
         setRendererError(
           error instanceof Error ? error.message : "Unable to initialize the driving runtime.",
         );
+        runtime?.dispose();
+        if (runtimeNotified) onRuntimeReady(null);
       }
     };
 
     void initialize();
     return cleanup;
-  }, []);
-
-  const changeCamera = useCallback((mode: DrivingCameraMode) => {
-    cameraRef.current?.setMode(mode);
-    setCameraMode(mode);
-  }, []);
-
-  const changeFov = useCallback((value: number) => {
-    const clamped = Math.min(90, Math.max(55, value));
-    cameraRef.current?.setFov(clamped);
-    setFov(clamped);
-  }, []);
+  }, [kartId, trackId, onCameraModeChange, onRuntimeReady]);
 
   return (
-    <section className="viewport-panel driving-panel" aria-label="Simulator viewport panel">
+    <section
+      className="viewport-panel driving-panel"
+      aria-label="Simulator viewport panel"
+      hidden={hidden}
+    >
       <div className="driving-viewport" ref={hostRef}>
         {rendererError ? (
           <div className="viewport-message" role="status">
@@ -201,50 +248,20 @@ export function DrivingViewport() {
             <span>{rendererError}</span>
           </div>
         ) : null}
-        <div className="driving-toolbar" aria-label="Driving camera settings">
-          <div className="driving-mode-switch" role="group" aria-label="Driving camera">
-            <button
-              type="button"
-              className={cameraMode === "cockpit" ? "active" : ""}
-              aria-pressed={cameraMode === "cockpit"}
-              onClick={() => changeCamera("cockpit")}
-            >
-              COCKPIT
-            </button>
-            <button
-              type="button"
-              className={cameraMode === "chase" ? "active" : ""}
-              aria-pressed={cameraMode === "chase"}
-              onClick={() => changeCamera("chase")}
-            >
-              CHASE
-            </button>
-          </div>
-          <label className="fov-control">
-            <span>FOV</span>
-            <input
-              aria-label="Camera field of view"
-              type="range"
-              min="55"
-              max="90"
-              step="1"
-              value={fov}
-              onChange={(event) => changeFov(Number(event.currentTarget.value))}
-            />
-            <output>{fov}°</output>
-          </label>
-        </div>
         <span className="viewport-corner viewport-corner-top" aria-hidden="true">
-          CLUB CIRCUIT <i>/</i> {cameraMode.toUpperCase()} CAM
+          {kartId.toUpperCase()} <i>/</i> {trackId.toUpperCase()} <i>/</i>{" "}
+          {cameraMode.toUpperCase()}
         </span>
         <span className="viewport-corner viewport-corner-bottom" aria-hidden="true">
           {ready
-            ? "SIMULATION RUNNING · W / A / S / D · R RESET · C CAMERA"
+            ? paused
+              ? "SIMULATION PAUSED"
+              : "W / A / S / D · R RESET · C CAMERA"
             : "INITIALIZING SIMULATION"}
         </span>
         {ready ? (
           <span className="runtime-indicator">
-            <i /> LIVE PHYSICS CONNECTION
+            <i /> {paused ? "SESSION PAUSED" : "LIVE PHYSICS"}
           </span>
         ) : null}
       </div>

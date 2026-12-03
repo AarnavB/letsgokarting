@@ -1,6 +1,6 @@
 # Simulator Architecture
 
-**Status:** Architecture baseline, deterministic vehicle/powertrain simulation, canonical track geometry, Three.js track rendering, Rapier track collision/surface integration, procedural kart rendering, physics snapshot interpolation, driving cameras and browser input integration implemented  
+**Status:** Architecture baseline, deterministic vehicle/powertrain simulation, canonical track geometry, Three.js track rendering, Rapier track collision/surface integration, procedural kart rendering, physics snapshot interpolation, driving cameras, browser input integration, React game screens, live HUD and persistent driving preferences implemented  
 **Scope:** System boundaries, data contracts, implemented simulation stages, validation requirements, and deferred integration work.
 
 ## 1. Repository assessment
@@ -615,3 +615,40 @@ Shift commands are rising-edge requests. Device APIs and event listeners remain 
 Web tests cover all three kart model configurations, presence of procedural chassis/body/engine parts, four independent wheel assemblies, physics-authored wheel placement, steering input presentation, wheel rotation and GPU resource disposal. Additional tests cover interpolation, wrapped wheel spin, driver/chase camera placement, FOV limits and brake feedback, keyboard/Gamepad mappings, simulation runtime creation/reset/disposal and the selected kart definitions.
 
 The simulation package and its physics source are unchanged. The new implementation consumes the existing protocol and public definitions. No tyre temperature, lap-time, AI, suspension or race-session values are added to simulation telemetry.
+
+
+## 19. React frontend, runtime configuration and telemetry presentation
+
+### Application and design system
+
+The production React UI lives under `apps/web/src/app` and `apps/web/src/ui`. It follows the Stage 8 source-controlled prototype in `docs/design/prototype/`; the prototype is not embedded or loaded as an iframe. The web stylesheet imports the prototype's `tokens.css` and `components.css`, then implements responsive application-specific compositions and live simulator instrumentation.
+
+The application shell provides Overview, Drive, Karts, Tracks, Garage, Telemetry, Results and Settings navigation. A dedicated pause overlay is entered from the active driving workspace. The complete screens are implemented as reusable React screen/components in `ui/screens/GameScreens.tsx`; the main navigation is an independently accessible component. Cards, controls and settings are semantic buttons/inputs with keyboard-visible focus states, selected states and compact responsive layouts.
+
+### Catalogue-backed selection and runtime reconfiguration
+
+Kart selection uses the exported `KART_CONFIGURATIONS` registry. The cards display definition-backed chassis mass, configured engine RPM ceiling, driven-wheel count, and gearbox type/count. Garage values—including chassis envelope, wheelbase, track width, maximum road-wheel angle, Ackermann factor, tyre dimensions/friction, engine configuration, clutch/transmission, gear ratios, final drive and rear axle—are read directly from the selected `KartDefinition`. Setup is read-only because the current simulation definitions do not expose a validated user tuning API.
+
+Track selection uses the exported `TRACK_CATALOGUE` registry. Each SVG outline is generated from `generateTrackGeometry(trackDefinition).samples`, not from independent hand-authored map artwork. Length, generated sample spacing, authored width range, sector count, spawn count and surface catalogue are displayed from the canonical track data. When the selected kart or track key changes, the persistent `DrivingViewport` remounts its renderer/runtime boundary and calls `DrivingRuntime.create({ kartId, trackId })`. The runtime resolves the selected definition from the actual registries and constructs the corresponding deterministic simulation and track colliders. The selection itself therefore changes the vehicle and circuit used by the simulation, not just the visible card state.
+
+### Persistent preferences and input/camera configuration
+
+`useDrivingPreferences` stores validated camera mode, camera FOV, Gamepad steering deadzone and keyboard bindings in `localStorage` under `letsgokarting.driving-preferences.v1`. Values are normalized when loaded; unavailable or malformed storage falls back to safe defaults. Storage failures do not prevent startup.
+
+The DrivingViewport observes those preferences and applies them directly to `DrivingCameraController` and `KeyboardGamepadInput.configure` without rebuilding the physics runtime. Keyboard bindings can be captured from focused controls. The existing input mapping remains in the browser adapter and sends the current `InputCommand` to `SimulationPort`. There is no audio subsystem yet, so audio preferences are clearly marked unavailable rather than showing inert mute/volume sliders.
+
+### Live HUD and telemetry dashboard
+
+`DrivingRuntime.subscribeTelemetry(listener, frequencyHz)` adds an opt-in, rate-limited presentation subscription. It defaults to 10 Hz (valid range is greater than 0 and no more than 60 Hz), while the simulation continues at its established fixed 120 Hz. It reports the latest immutable snapshot immediately and then only publishes when the subscriber's presentation interval has elapsed. The React HUD and telemetry screen use this subscription; neither causes React to render on every physics tick.
+
+The HUD derives speed from the magnitude of `linearVelocityWorldMps` and converts m/s to km/h. RPM, net engine torque/state, gear and gear count are read from `snapshot.powertrain`; the gear panel is omitted unless `gearIndicatorVisible` is true. Throttle, brake and steering are the latched input values in the snapshot. Four wheel cells read `wheelDynamics` independently for FL/FR/RL/RR contact, normal load, longitudinal slip ratio and slip angle. Missing fields render as unavailable rather than being inferred.
+
+The current simulation does not evolve tyre temperature and does not publish race-session lap timing. The HUD therefore uses the explicit `THERMAL MODEL PENDING` and `LAP TIMING UNAVAILABLE` states. The Results screen reports that no completed race session exists; it does not display fabricated lap times, positions or records. Audio is also unavailable until a browser audio subsystem is implemented.
+
+### Pause, lifecycle and screen behaviour
+
+The session viewport remains mounted while navigating between screens so a selected kart/track runtime is retained. Physics advances during Drive and the live Telemetry screen; it is suspended while viewing Overview, Karts, Tracks, Garage, Settings or the Pause overlay. Reset uses the existing `DrivingRuntime.reset()` method. Changing the selected kart or track unmounts the old viewport, unsubscribes/disposes the old runtime and creates a new one through the async simulation factory. The simulation package remains unaware of React, localStorage, keyboard events, Gamepad APIs or Three.js.
+
+### Test coverage
+
+Frontend tests cover the application shell and navigation, kart/track registry rendering and selection callbacks, actual runtime configuration changes, garage data binding, HUD speed/RPM/input/wheel data binding, conditional gear visibility, explicit unavailable thermal and race-timing states, keyboard/camera/deadzone settings, local preferences persistence, the pause flow, and responsive shell structure. Existing procedural kart renderer, snapshot interpolation, camera, input, track renderer/collision, simulation, vehicle, powertrain and track catalogue tests continue to run in the same Vitest suite.
