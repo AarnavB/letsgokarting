@@ -266,16 +266,24 @@ export function stepPowertrain(
     priorState.engineAngularVelocityRadPerS + engineAngularAcceleration * timestepSeconds,
   );
   let postStepRpm = engineAngularVelocityRadPerS * RPM_PER_RADIAN_PER_SECOND;
+  let revLimiterClampedThisTick = false;
   // A positive crankshaft acceleration is cut at the configured rev limit. Wheel-driven
   // overrun is allowed to exceed it, as it would on a mechanically coupled engine.
-  if (!engineTorque.revLimiterActive && engineAngularAcceleration > 0 && postStepRpm > engine.maximumRpm) {
+  if (
+    !engineTorque.revLimiterActive &&
+    engineAngularAcceleration > 0 &&
+    postStepRpm > engine.maximumRpm
+  ) {
     engineAngularVelocityRadPerS = engine.maximumRpm * RADIAN_PER_SECOND_PER_RPM;
     postStepRpm = engine.maximumRpm;
+    revLimiterClampedThisTick = true;
   }
   const revLimiterHysteresis = engine.revLimiterHysteresisRpm ?? 250;
-  const revLimiterActive = engineTorque.revLimiterActive
-    ? postStepRpm > engine.maximumRpm - revLimiterHysteresis
-    : postStepRpm >= engine.maximumRpm;
+  const revLimiterActive =
+    revLimiterClampedThisTick ||
+    (engineTorque.revLimiterActive
+      ? postStepRpm > engine.maximumRpm - revLimiterHysteresis
+      : postStepRpm >= engine.maximumRpm);
   const clutchSlipRpm =
     (priorState.engineAngularVelocityRadPerS - rearAxleAngularVelocityRadPerS * gearRatio) *
     RPM_PER_RADIAN_PER_SECOND;
