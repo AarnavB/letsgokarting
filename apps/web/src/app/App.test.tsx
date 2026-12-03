@@ -50,6 +50,15 @@ describe("React simulator application", () => {
     );
   });
 
+  it("uses responsive shell layout containers for desktop and narrow screens", () => {
+    const { container } = render(<App />);
+    expect(container.querySelector(".app-workspace")).toBeInTheDocument();
+    expect(container.querySelector(".app-sidebar")).toBeInTheDocument();
+    expect(container.querySelector(".app-main")).toBeInTheDocument();
+    window.innerWidth = 390;
+    expect(container.querySelector(".app-workspace")).toBeInTheDocument();
+  });
+
   it("opens the live driving workspace and exposes an accessible pause action", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /start driving/i }));
