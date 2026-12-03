@@ -464,11 +464,25 @@ export class DeterministicSimulation implements SimulationPort {
       undefined,
       undefined,
       chassis,
+      (collider) => collider.parent()?.handle !== chassis.handle,
     );
     if (hit === null) return null;
+
+    const hitNormal = hit.normal;
+    if (
+      !Number.isFinite(hitNormal.x) ||
+      !Number.isFinite(hitNormal.y) ||
+      !Number.isFinite(hitNormal.z) ||
+      Math.hypot(hitNormal.x, hitNormal.y, hitNormal.z) <= 1e-12
+    ) {
+      throw new Error(
+        `Rapier returned an invalid wheel contact normal (collider ${hit.collider.handle}).`,
+      );
+    }
+
     return {
       point: freezeVec3(ray.pointAt(hit.timeOfImpact)),
-      normal: normalizeVec3(hit.normal),
+      normal: normalizeVec3(hitNormal),
     };
   }
 
