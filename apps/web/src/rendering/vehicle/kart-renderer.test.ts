@@ -21,7 +21,7 @@ function snapshot(kart: (typeof KART_CONFIGURATIONS)[keyof typeof KART_CONFIGURA
     const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), steered);
     wheels[corner] = {
       pose: {
-        position: { x: hub.x, y: 0.5 + hub.y, z: hub.z },
+        position: { x: 1 + hub.x, y: 0.5 + hub.y, z: -2 + hub.z },
         rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
       },
       spinAngleRad: corner === "rear-left" || corner === "rear-right" ? 2.2 : 0.8,
