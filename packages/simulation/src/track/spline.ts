@@ -38,9 +38,18 @@ function centripetalHermite(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): 
   const t2 = t * t;
   const t3 = t2 * t;
   return vec3(
-    (2 * t3 - 3 * t2 + 1) * p1.x + (t3 - 2 * t2 + t) * m1.x + (-2 * t3 + 3 * t2) * p2.x + (t3 - t2) * m2.x,
-    (2 * t3 - 3 * t2 + 1) * p1.y + (t3 - 2 * t2 + t) * m1.y + (-2 * t3 + 3 * t2) * p2.y + (t3 - t2) * m2.y,
-    (2 * t3 - 3 * t2 + 1) * p1.z + (t3 - 2 * t2 + t) * m1.z + (-2 * t3 + 3 * t2) * p2.z + (t3 - t2) * m2.z,
+    (2 * t3 - 3 * t2 + 1) * p1.x +
+      (t3 - 2 * t2 + t) * m1.x +
+      (-2 * t3 + 3 * t2) * p2.x +
+      (t3 - t2) * m2.x,
+    (2 * t3 - 3 * t2 + 1) * p1.y +
+      (t3 - 2 * t2 + t) * m1.y +
+      (-2 * t3 + 3 * t2) * p2.y +
+      (t3 - t2) * m2.y,
+    (2 * t3 - 3 * t2 + 1) * p1.z +
+      (t3 - 2 * t2 + t) * m1.z +
+      (-2 * t3 + 3 * t2) * p2.z +
+      (t3 - t2) * m2.z,
   );
 }
 
@@ -49,12 +58,17 @@ function catmullScalar(p0: number, p1: number, p2: number, p3: number, t: number
   const m2 = 0.5 * (p3 - p1);
   const t2 = t * t;
   const t3 = t2 * t;
-  const value = (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2;
+  const value =
+    (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2;
   // Widths and banking should not overshoot the segment's control values.
   return clamp(value, Math.min(p1, p2), Math.max(p1, p2));
 }
 
-export function evaluateSplineSegment(points: readonly TrackControlPoint[], segmentIndex: number, rawT: number): SplinePoint {
+export function evaluateSplineSegment(
+  points: readonly TrackControlPoint[],
+  segmentIndex: number,
+  rawT: number,
+): SplinePoint {
   const t = clamp(rawT, 0, 1);
   const p0 = pointAt(points, segmentIndex - 1);
   const p1 = pointAt(points, segmentIndex);
@@ -69,14 +83,21 @@ export function evaluateSplineSegment(points: readonly TrackControlPoint[], segm
   };
 }
 
-export function evaluateSplineParameter(points: readonly TrackControlPoint[], segmentIndex: number, t: number): SplinePoint {
+export function evaluateSplineParameter(
+  points: readonly TrackControlPoint[],
+  segmentIndex: number,
+  t: number,
+): SplinePoint {
   const count = points.length;
   const wholeSegments = Math.floor(t);
   const normalized = t - wholeSegments;
   return evaluateSplineSegment(points, (segmentIndex + wholeSegments + count) % count, normalized);
 }
 
-export function approximateClosedSpline(points: readonly TrackControlPoint[], subdivisionsPerSegment = 24): readonly SplineParameter[] {
+export function approximateClosedSpline(
+  points: readonly TrackControlPoint[],
+  subdivisionsPerSegment = 24,
+): readonly SplineParameter[] {
   const result: SplineParameter[] = [];
   for (let segmentIndex = 0; segmentIndex < points.length; segmentIndex += 1) {
     for (let step = 0; step < subdivisionsPerSegment; step += 1) {
@@ -87,13 +108,20 @@ export function approximateClosedSpline(points: readonly TrackControlPoint[], su
   return result;
 }
 
-export function evaluateClosedSplineAt(points: readonly TrackControlPoint[], parameter: number): SplinePoint {
+export function evaluateClosedSplineAt(
+  points: readonly TrackControlPoint[],
+  parameter: number,
+): SplinePoint {
   const wrapped = ((parameter % points.length) + points.length) % points.length;
   const segmentIndex = Math.floor(wrapped);
   return evaluateSplineSegment(points, segmentIndex, wrapped - segmentIndex);
 }
 
-export function interpolateSplineParameter(a: SplineParameter, b: SplineParameter, t: number): SplineParameter {
+export function interpolateSplineParameter(
+  a: SplineParameter,
+  b: SplineParameter,
+  t: number,
+): SplineParameter {
   if (a.segmentIndex === b.segmentIndex) {
     const parameter = lerp(a.t, b.t, t);
     return { segmentIndex: a.segmentIndex, t: parameter, point: a.point };

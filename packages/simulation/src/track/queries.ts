@@ -1,7 +1,18 @@
 import type { Vec3 } from "../contracts/primitives";
 import type { TrackSurfaceDefinition } from "../contracts/track";
 import type { TrackGeometry, TrackGeometrySample } from "./geometry";
-import { add, clamp, dot, lerp, lerpVec3, length, normalizeOr, scale, sub, wrapDistance } from "./math";
+import {
+  add,
+  clamp,
+  dot,
+  lerp,
+  lerpVec3,
+  length,
+  normalizeOr,
+  scale,
+  sub,
+  wrapDistance,
+} from "./math";
 
 export interface TrackPositionSample {
   readonly distanceM: number;
@@ -39,7 +50,12 @@ export interface TrackBoundaryOptions {
   readonly maxNormalDistanceM?: number;
 }
 
-function interpolateSample(a: TrackGeometrySample, b: TrackGeometrySample, t: number, distanceM: number): TrackPositionSample {
+function interpolateSample(
+  a: TrackGeometrySample,
+  b: TrackGeometrySample,
+  t: number,
+  distanceM: number,
+): TrackPositionSample {
   const tangent = normalizeOr(lerpVec3(a.tangent, b.tangent, t), a.tangent);
   const lateralAxis = normalizeOr(lerpVec3(a.lateralAxis, b.lateralAxis, t), a.lateralAxis);
   const surfaceNormal = normalizeOr(lerpVec3(a.surfaceNormal, b.surfaceNormal, t), a.surfaceNormal);
@@ -61,23 +77,36 @@ function interpolateSample(a: TrackGeometrySample, b: TrackGeometrySample, t: nu
   };
 }
 
-export function sampleTrackAtDistance(geometry: TrackGeometry, distanceM: number): TrackPositionSample {
+export function sampleTrackAtDistance(
+  geometry: TrackGeometry,
+  distanceM: number,
+): TrackPositionSample {
   const wrappedDistance = wrapDistance(distanceM, geometry.lengthM);
   const spacing = geometry.sampleSpacingM;
   const index = Math.min(geometry.samples.length - 1, Math.floor(wrappedDistance / spacing));
   const next = (index + 1) % geometry.samples.length;
   const startDistance = geometry.samples[index]!.distanceM;
-  const span = next === 0 ? geometry.lengthM - startDistance : geometry.samples[next]!.distanceM - startDistance;
+  const span =
+    next === 0
+      ? geometry.lengthM - startDistance
+      : geometry.samples[next]!.distanceM - startDistance;
   const t = span > 1e-9 ? clamp((wrappedDistance - startDistance) / span, 0, 1) : 0;
   return interpolateSample(geometry.samples[index]!, geometry.samples[next]!, t, wrappedDistance);
 }
 
-function projectOntoSegment(geometry: TrackGeometry, segmentIndex: number, worldPosition: Vec3): TrackProjection {
+function projectOntoSegment(
+  geometry: TrackGeometry,
+  segmentIndex: number,
+  worldPosition: Vec3,
+): TrackProjection {
   const a = geometry.samples[segmentIndex]!;
   const b = geometry.samples[(segmentIndex + 1) % geometry.samples.length]!;
   const segment = sub(b.position, a.position);
   const segmentLengthSquared = dot(segment, segment);
-  const t = segmentLengthSquared > 1e-12 ? clamp(dot(sub(worldPosition, a.position), segment) / segmentLengthSquared, 0, 1) : 0;
+  const t =
+    segmentLengthSquared > 1e-12
+      ? clamp(dot(sub(worldPosition, a.position), segment) / segmentLengthSquared, 0, 1)
+      : 0;
   const position = add(a.position, scale(segment, t));
   const lateralAxis = normalizeOr(lerpVec3(a.lateralAxis, b.lateralAxis, t), a.lateralAxis);
   const surfaceNormal = normalizeOr(lerpVec3(a.surfaceNormal, b.surfaceNormal, t), a.surfaceNormal);
@@ -104,21 +133,37 @@ function projectOntoSegment(geometry: TrackGeometry, segmentIndex: number, world
   };
 }
 
-export function findNearestTrackSegments(geometry: TrackGeometry, worldPosition: Vec3, limit = 4): readonly TrackProjection[] {
-  if (!Number.isInteger(limit) || limit < 1) throw new Error("Nearest segment limit must be a positive integer.");
-  const projections = geometry.samples.map((_, index) => projectOntoSegment(geometry, index, worldPosition));
+export function findNearestTrackSegments(
+  geometry: TrackGeometry,
+  worldPosition: Vec3,
+  limit = 4,
+): readonly TrackProjection[] {
+  if (!Number.isInteger(limit) || limit < 1)
+    throw new Error("Nearest segment limit must be a positive integer.");
+  const projections = geometry.samples.map((_, index) =>
+    projectOntoSegment(geometry, index, worldPosition),
+  );
   projections.sort((a, b) => a.distanceToCenterlineM - b.distanceToCenterlineM);
-  return Object.freeze(projections.slice(0, Math.min(limit, projections.length)).map((entry) => Object.freeze(entry)));
+  return Object.freeze(
+    projections.slice(0, Math.min(limit, projections.length)).map((entry) => Object.freeze(entry)),
+  );
 }
 
-export function projectPositionOntoTrack(geometry: TrackGeometry, worldPosition: Vec3): TrackProjection {
+export function projectPositionOntoTrack(
+  geometry: TrackGeometry,
+  worldPosition: Vec3,
+): TrackProjection {
   if (![worldPosition.x, worldPosition.y, worldPosition.z].every(Number.isFinite)) {
     throw new Error("World position must contain finite coordinates.");
   }
   return findNearestTrackSegments(geometry, worldPosition, 1)[0]!;
 }
 
-export function calculateLongitudinalTrackDistance(geometry: TrackGeometry, fromDistanceM: number, toDistanceM: number): number {
+export function calculateLongitudinalTrackDistance(
+  geometry: TrackGeometry,
+  fromDistanceM: number,
+  toDistanceM: number,
+): number {
   return wrapDistance(toDistanceM - fromDistanceM, geometry.lengthM);
 }
 
@@ -134,8 +179,10 @@ export function isWithinTrackBoundaries(
   const projection = projectPositionOntoTrack(geometry, worldPosition);
   const marginM = options.marginM ?? 0;
   const maxNormalDistanceM = options.maxNormalDistanceM ?? 2.5;
-  if (!Number.isFinite(marginM) || marginM < 0) throw new Error("Boundary margin must be a non-negative finite value.");
-  if (!Number.isFinite(maxNormalDistanceM) || maxNormalDistanceM < 0) throw new Error("Maximum normal distance must be a non-negative finite value.");
+  if (!Number.isFinite(marginM) || marginM < 0)
+    throw new Error("Boundary margin must be a non-negative finite value.");
+  if (!Number.isFinite(maxNormalDistanceM) || maxNormalDistanceM < 0)
+    throw new Error("Maximum normal distance must be a non-negative finite value.");
   return (
     projection.lateralOffsetM >= -projection.leftWidthM + marginM &&
     projection.lateralOffsetM <= projection.rightWidthM - marginM &&
@@ -148,10 +195,14 @@ export function resolveSurfaceAtProjection(
   projection: TrackProjection,
 ): TrackSurfaceDefinition {
   const surface = geometry.surfaces[projection.surfaceId];
-  if (!surface) throw new Error("Track geometry references unknown surface '" + projection.surfaceId + "'.");
+  if (!surface)
+    throw new Error("Track geometry references unknown surface '" + projection.surfaceId + "'.");
   return surface;
 }
 
-export function resolveSurfaceAtPosition(geometry: TrackGeometry, worldPosition: Vec3): TrackSurfaceDefinition {
+export function resolveSurfaceAtPosition(
+  geometry: TrackGeometry,
+  worldPosition: Vec3,
+): TrackSurfaceDefinition {
   return resolveSurfaceAtProjection(geometry, projectPositionOntoTrack(geometry, worldPosition));
 }

@@ -12,7 +12,12 @@ import {
   sampleTrackAtDistance,
 } from "../../src/track/queries";
 import { getTrackSurfacePhysics } from "../../src/track/surfaces";
-import { assertValidTrackDefinition, TrackValidationError, validateTrackCatalogue, validateTrackDefinition } from "../../src/track/validation";
+import {
+  assertValidTrackDefinition,
+  TrackValidationError,
+  validateTrackCatalogue,
+  validateTrackDefinition,
+} from "../../src/track/validation";
 import { cross, dot, length, sub } from "../../src/track/math";
 
 const catalogueTracks = Object.values(TRACK_CATALOGUE);
@@ -28,25 +33,44 @@ describe("track definition validation", () => {
   it("accepts all three deliberately authored circuits", () => {
     for (const track of catalogueTracks) {
       const result = validateTrackDefinition(track);
-      expect(result.valid, track.id + ": " + result.errors.map((issue) => issue.message).join("; ")).toBe(true);
+      expect(
+        result.valid,
+        track.id + ": " + result.errors.map((issue) => issue.message).join("; "),
+      ).toBe(true);
       expect(result.errors).toHaveLength(0);
     }
   });
 
   it("rejects duplicate track and surface identifiers", () => {
     const duplicateSurface = cloneTrack(TRACK_CATALOGUE.clubCircuit, {
-      surfaces: [...TRACK_CATALOGUE.clubCircuit.surfaces, { ...TRACK_CATALOGUE.clubCircuit.surfaces[0]! }],
+      surfaces: [
+        ...TRACK_CATALOGUE.clubCircuit.surfaces,
+        { ...TRACK_CATALOGUE.clubCircuit.surfaces[0]! },
+      ],
     });
-    expect(validateTrackDefinition(duplicateSurface).errors.some((issue) => issue.code === "duplicate-surface-id")).toBe(true);
-    expect(validateTrackCatalogue([TRACK_CATALOGUE.clubCircuit, duplicateSurface]).errors.some((issue) => issue.code === "duplicate-track-id")).toBe(true);
+    expect(
+      validateTrackDefinition(duplicateSurface).errors.some(
+        (issue) => issue.code === "duplicate-surface-id",
+      ),
+    ).toBe(true);
+    expect(
+      validateTrackCatalogue([TRACK_CATALOGUE.clubCircuit, duplicateSurface]).errors.some(
+        (issue) => issue.code === "duplicate-track-id",
+      ),
+    ).toBe(true);
   });
 
   it("reports invalid widths, banking, elevation, spacing and surface references", () => {
     const track = TRACK_CATALOGUE.clubCircuit;
     const points = [...track.centerline];
     points[2] = { ...points[2]!, leftWidthM: 0, bankingRad: Math.PI, surfaceId: "missing" };
-    points[3] = { ...points[3]!, position: makePosition(points[3]!.position.x, points[3]!.position.z, 150) };
-    const result = validateTrackDefinition(cloneTrack(track, { centerline: points, sampleSpacingM: 0 }));
+    points[3] = {
+      ...points[3]!,
+      position: makePosition(points[3]!.position.x, points[3]!.position.z, 150),
+    };
+    const result = validateTrackDefinition(
+      cloneTrack(track, { centerline: points, sampleSpacingM: 0 }),
+    );
     const codes = new Set(result.errors.map((issue) => issue.code));
     expect(codes.has("invalid-control-point")).toBe(true);
     expect(codes.has("unknown-surface-reference")).toBe(true);
@@ -55,9 +79,21 @@ describe("track definition validation", () => {
 
   it("rejects broken start/finish and sector timing gates", () => {
     const track = TRACK_CATALOGUE.clubCircuit;
-    const brokenGate = { ...track.startFinish, end: track.startFinish.start, forwardNormal: makePosition(0, 0) };
-    const brokenSector = { ...track.sectors[0]!, gate: { ...track.sectors[0]!.gate, id: track.startFinish.id } };
-    const result = validateTrackDefinition(cloneTrack(track, { startFinish: brokenGate, sectors: [brokenSector, ...track.sectors.slice(1)] }));
+    const brokenGate = {
+      ...track.startFinish,
+      end: track.startFinish.start,
+      forwardNormal: makePosition(0, 0),
+    };
+    const brokenSector = {
+      ...track.sectors[0]!,
+      gate: { ...track.sectors[0]!.gate, id: track.startFinish.id },
+    };
+    const result = validateTrackDefinition(
+      cloneTrack(track, {
+        startFinish: brokenGate,
+        sectors: [brokenSector, ...track.sectors.slice(1)],
+      }),
+    );
     expect(result.errors.some((issue) => issue.code === "invalid-gate")).toBe(true);
     expect(result.errors.some((issue) => issue.code === "duplicate-gate-id")).toBe(true);
   });
@@ -65,8 +101,14 @@ describe("track definition validation", () => {
   it("rejects malformed and misaligned spawn poses", () => {
     const track = TRACK_CATALOGUE.clubCircuit;
     const spawns = [...track.spawns];
-    spawns[0] = { ...spawns[0]!, pose: { position: makePosition(1000, 1000), rotation: { x: 0, y: 0, z: 0, w: 1 } } };
-    spawns[1] = { ...spawns[1]!, pose: { position: spawns[1]!.pose.position, rotation: { x: 0, y: 0, z: 0, w: 0 } } };
+    spawns[0] = {
+      ...spawns[0]!,
+      pose: { position: makePosition(1000, 1000), rotation: { x: 0, y: 0, z: 0, w: 1 } },
+    };
+    spawns[1] = {
+      ...spawns[1]!,
+      pose: { position: spawns[1]!.pose.position, rotation: { x: 0, y: 0, z: 0, w: 0 } },
+    };
     const result = validateTrackDefinition(cloneTrack(track, { spawns }));
     expect(result.errors.some((issue) => issue.code === "invalid-spawn")).toBe(true);
     expect(result.errors.some((issue) => issue.code === "spawn-outside-track")).toBe(true);
@@ -75,10 +117,31 @@ describe("track definition validation", () => {
   it("detects unintended self-intersections in the spline path", () => {
     const base = TRACK_CATALOGUE.technicalCircuit;
     const crossing = [
-      makePosition(0, 0), makePosition(20, 20), makePosition(0, 20), makePosition(20, 0),
-      makePosition(30, -10), makePosition(30, 30), makePosition(-10, 30), makePosition(-10, -10),
-    ].map((position, index) => ({ position, leftWidthM: 4, rightWidthM: 4, bankingRad: 0, surfaceId: "asphalt", id: index }));
-    const centerline = crossing.map(({ position, leftWidthM, rightWidthM, bankingRad, surfaceId }) => ({ position, leftWidthM, rightWidthM, bankingRad, surfaceId }));
+      makePosition(0, 0),
+      makePosition(20, 20),
+      makePosition(0, 20),
+      makePosition(20, 0),
+      makePosition(30, -10),
+      makePosition(30, 30),
+      makePosition(-10, 30),
+      makePosition(-10, -10),
+    ].map((position, index) => ({
+      position,
+      leftWidthM: 4,
+      rightWidthM: 4,
+      bankingRad: 0,
+      surfaceId: "asphalt",
+      id: index,
+    }));
+    const centerline = crossing.map(
+      ({ position, leftWidthM, rightWidthM, bankingRad, surfaceId }) => ({
+        position,
+        leftWidthM,
+        rightWidthM,
+        bankingRad,
+        surfaceId,
+      }),
+    );
     const result = validateTrackDefinition(cloneTrack(base, { centerline }));
     expect(result.errors.some((issue) => issue.code === "self-intersection")).toBe(true);
   });
@@ -94,7 +157,12 @@ describe("track definition validation", () => {
   });
 
   it("returns structured errors rather than crashing on malformed runtime collections", () => {
-    const malformed = { ...TRACK_CATALOGUE.clubCircuit, surfaces: null, sectors: null, spawns: null } as unknown as TrackDefinition;
+    const malformed = {
+      ...TRACK_CATALOGUE.clubCircuit,
+      surfaces: null,
+      sectors: null,
+      spawns: null,
+    } as unknown as TrackDefinition;
     const result = validateTrackDefinition(malformed);
     expect(result.valid).toBe(false);
     expect(result.errors.some((issue) => issue.path === "surfaces")).toBe(true);
@@ -115,15 +183,21 @@ describe("canonical track geometry", () => {
       expect(Object.isFrozen(geometry)).toBe(true);
       expect(Object.isFrozen(geometry.samples)).toBe(true);
       expect(Object.isFrozen(geometry.samples[0])).toBe(true);
-      expect(geometry.roadIndices.every((index) => index >= 0 && index < geometry.roadVertices.length)).toBe(true);
+      expect(
+        geometry.roadIndices.every((index) => index >= 0 && index < geometry.roadVertices.length),
+      ).toBe(true);
     }
   });
 
   it("uses uniform arc-length sample spacing and wraps the seam without a duplicate endpoint", () => {
     const geometry = generateTrackGeometry(TRACK_CATALOGUE.grandCircuit);
-    expect(geometry.sampleSpacingM).toBeLessThanOrEqual(TRACK_CATALOGUE.grandCircuit.sampleSpacingM + 1e-8);
+    expect(geometry.sampleSpacingM).toBeLessThanOrEqual(
+      TRACK_CATALOGUE.grandCircuit.sampleSpacingM + 1e-8,
+    );
     for (let index = 1; index < geometry.samples.length; index += 1) {
-      expect(geometry.samples[index]!.distanceM - geometry.samples[index - 1]!.distanceM).toBeCloseTo(geometry.sampleSpacingM, 8);
+      expect(
+        geometry.samples[index]!.distanceM - geometry.samples[index - 1]!.distanceM,
+      ).toBeCloseTo(geometry.sampleSpacingM, 8);
     }
     const start = sampleTrackAtDistance(geometry, 0);
     const wrapped = sampleTrackAtDistance(geometry, geometry.lengthM);
@@ -140,10 +214,15 @@ describe("canonical track geometry", () => {
         expect(dot(current.tangent, next.tangent)).toBeGreaterThan(0.7);
         expect(dot(current.lateralAxis, current.tangent)).toBeCloseTo(0, 6);
         expect(dot(current.surfaceNormal, current.tangent)).toBeCloseTo(0, 6);
-        expect(dot(normalize(cross(current.lateralAxis, current.tangent)), current.surfaceNormal)).toBeGreaterThan(0.999);
+        expect(
+          dot(normalize(cross(current.lateralAxis, current.tangent)), current.surfaceNormal),
+        ).toBeGreaterThan(0.999);
       }
       const first = sampleTrackAtDistance(geometry, 0);
-      const last = sampleTrackAtDistance(geometry, geometry.lengthM - geometry.sampleSpacingM * 0.01);
+      const last = sampleTrackAtDistance(
+        geometry,
+        geometry.lengthM - geometry.sampleSpacingM * 0.01,
+      );
       expect(dot(first.tangent, last.tangent)).toBeGreaterThan(0.99);
       expect(dot(first.lateralAxis, last.lateralAxis)).toBeGreaterThan(0.99);
     }
@@ -151,12 +230,18 @@ describe("canonical track geometry", () => {
 
   it("preserves left/right widths, banking and elevation in generated edges", () => {
     const club = generateTrackGeometry(TRACK_CATALOGUE.clubCircuit);
-    expect(Math.max(...club.samples.map((sample) => sample.trackWidthM))).toBeGreaterThan(Math.min(...club.samples.map((sample) => sample.trackWidthM)) + 0.5);
+    expect(Math.max(...club.samples.map((sample) => sample.trackWidthM))).toBeGreaterThan(
+      Math.min(...club.samples.map((sample) => sample.trackWidthM)) + 0.5,
+    );
     for (const sample of club.samples) {
       expect(length(sub(sample.leftEdge, sample.position))).toBeCloseTo(sample.leftWidthM, 5);
       expect(length(sub(sample.rightEdge, sample.position))).toBeCloseTo(sample.rightWidthM, 5);
     }
-    expect(club.samples.some((sample) => Math.abs(sample.bankingRad) > 0.03 && sample.surfaceNormal.y < 0.999)).toBe(true);
+    expect(
+      club.samples.some(
+        (sample) => Math.abs(sample.bankingRad) > 0.03 && sample.surfaceNormal.y < 0.999,
+      ),
+    ).toBe(true);
     const grand = generateTrackGeometry(TRACK_CATALOGUE.grandCircuit);
     const elevations = grand.samples.map((sample) => sample.position.y);
     expect(Math.max(...elevations) - Math.min(...elevations)).toBeGreaterThan(1);
@@ -165,12 +250,18 @@ describe("canonical track geometry", () => {
   it("generates upward-facing road triangles and reusable per-vertex normals", () => {
     const geometry = generateTrackGeometry(TRACK_CATALOGUE.clubCircuit);
     expect(geometry.roadVertexNormals).toHaveLength(geometry.roadVertices.length);
-    for (let index = 0; index < geometry.samples.length; index += Math.max(1, Math.floor(geometry.samples.length / 25))) {
+    for (
+      let index = 0;
+      index < geometry.samples.length;
+      index += Math.max(1, Math.floor(geometry.samples.length / 25))
+    ) {
       const [ia, ib, ic] = geometry.roadIndices.slice(index * 6, index * 6 + 3);
       const a = geometry.roadVertices[ia!]!;
       const b = geometry.roadVertices[ib!]!;
       const c = geometry.roadVertices[ic!]!;
-      expect(dot(cross(sub(b, a), sub(c, a)), geometry.samples[index]!.surfaceNormal)).toBeGreaterThan(0);
+      expect(
+        dot(cross(sub(b, a), sub(c, a)), geometry.samples[index]!.surfaceNormal),
+      ).toBeGreaterThan(0);
     }
   });
 

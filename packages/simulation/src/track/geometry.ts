@@ -1,7 +1,21 @@
 import type { Vec3 } from "../contracts/primitives";
 import type { TrackDefinition, TrackSurfaceDefinition } from "../contracts/track";
 import { approximateClosedSpline, evaluateClosedSplineAt } from "./spline";
-import { add, cross, distance, dot, freezeVec3, lerp, normalize, normalizeOr, rotateAroundAxis, scale, sub, transportVector, vec3 } from "./math";
+import {
+  add,
+  cross,
+  distance,
+  dot,
+  freezeVec3,
+  lerp,
+  normalize,
+  normalizeOr,
+  rotateAroundAxis,
+  scale,
+  sub,
+  transportVector,
+  vec3,
+} from "./math";
 import { assertValidTrackDefinition } from "./validation";
 
 export interface TrackGeometrySample {
@@ -41,7 +55,10 @@ interface DenseEntry {
   readonly cumulativeDistanceM: number;
 }
 
-function findDenseSegment(entries: readonly DenseEntry[], targetDistanceM: number): { readonly a: DenseEntry; readonly b: DenseEntry; readonly fraction: number } {
+function findDenseSegment(
+  entries: readonly DenseEntry[],
+  targetDistanceM: number,
+): { readonly a: DenseEntry; readonly b: DenseEntry; readonly fraction: number } {
   let low = 0;
   let high = entries.length - 1;
   while (low < high) {
@@ -56,17 +73,32 @@ function findDenseSegment(entries: readonly DenseEntry[], targetDistanceM: numbe
   return { a, b, fraction: span > 1e-9 ? (targetDistanceM - a.cumulativeDistanceM) / span : 0 };
 }
 
-function buildArcLengthTable(definition: TrackDefinition): { readonly entries: readonly DenseEntry[]; readonly lengthM: number } {
+function buildArcLengthTable(definition: TrackDefinition): {
+  readonly entries: readonly DenseEntry[];
+  readonly lengthM: number;
+} {
   const dense = approximateClosedSpline(definition.centerline, 40);
   const entries: DenseEntry[] = [];
   let cumulativeDistanceM = 0;
   for (let index = 0; index < dense.length; index += 1) {
     const current = dense[index]!;
-    if (index > 0) cumulativeDistanceM += distance(dense[index - 1]!.point.position, current.point.position);
-    entries.push({ parameter: current.segmentIndex + current.t, position: current.point.position, cumulativeDistanceM });
+    if (index > 0)
+      cumulativeDistanceM += distance(dense[index - 1]!.point.position, current.point.position);
+    entries.push({
+      parameter: current.segmentIndex + current.t,
+      position: current.point.position,
+      cumulativeDistanceM,
+    });
   }
-  cumulativeDistanceM += distance(dense[dense.length - 1]!.point.position, dense[0]!.point.position);
-  entries.push({ parameter: definition.centerline.length, position: dense[0]!.point.position, cumulativeDistanceM });
+  cumulativeDistanceM += distance(
+    dense[dense.length - 1]!.point.position,
+    dense[0]!.point.position,
+  );
+  entries.push({
+    parameter: definition.centerline.length,
+    position: dense[0]!.point.position,
+    cumulativeDistanceM,
+  });
   return { entries, lengthM: cumulativeDistanceM };
 }
 
@@ -93,14 +125,18 @@ function freezeSample(sample: TrackGeometrySample): TrackGeometrySample {
 export function generateTrackGeometry(definition: TrackDefinition): TrackGeometry {
   assertValidTrackDefinition(definition);
   const { entries, lengthM } = buildArcLengthTable(definition);
-  if (!Number.isFinite(lengthM) || lengthM < 10) throw new Error("Track spline length must be at least 10 metres.");
+  if (!Number.isFinite(lengthM) || lengthM < 10)
+    throw new Error("Track spline length must be at least 10 metres.");
   const sampleCount = Math.max(16, Math.ceil(lengthM / definition.sampleSpacingM));
   const sampleSpacingM = lengthM / sampleCount;
   const raw = Array.from({ length: sampleCount }, (_, index) => {
     const targetDistanceM = index * sampleSpacingM;
     const { a, b, fraction } = findDenseSegment(entries, targetDistanceM);
     const parameter = lerp(a.parameter, b.parameter, fraction);
-    return { distanceM: targetDistanceM, ...evaluateClosedSplineAt(definition.centerline, parameter) };
+    return {
+      distanceM: targetDistanceM,
+      ...evaluateClosedSplineAt(definition.centerline, parameter),
+    };
   });
 
   const tangents = raw.map((_, index) => {
@@ -116,14 +152,25 @@ export function generateTrackGeometry(definition: TrackDefinition): TrackGeometr
   unbankedSide[0] = firstFrame.side;
   unbankedUp[0] = firstFrame.up;
   for (let index = 1; index < sampleCount; index += 1) {
-    const transported = transportVector(unbankedSide[index - 1]!, tangents[index - 1]!, tangents[index]!);
-    const side = normalizeOr(sub(transported, scale(tangents[index]!, dot(transported, tangents[index]!))), unbankedSide[index - 1]!);
+    const transported = transportVector(
+      unbankedSide[index - 1]!,
+      tangents[index - 1]!,
+      tangents[index]!,
+    );
+    const side = normalizeOr(
+      sub(transported, scale(tangents[index]!, dot(transported, tangents[index]!))),
+      unbankedSide[index - 1]!,
+    );
     unbankedSide[index] = side;
     unbankedUp[index] = normalize(cross(side, tangents[index]!));
   }
 
   // Distribute the residual roll around the loop so the final-to-first frame closes cleanly.
-  const transportedAtSeam = transportVector(unbankedSide[sampleCount - 1]!, tangents[sampleCount - 1]!, tangents[0]!);
+  const transportedAtSeam = transportVector(
+    unbankedSide[sampleCount - 1]!,
+    tangents[sampleCount - 1]!,
+    tangents[0]!,
+  );
   const seamAngle = Math.atan2(
     dot(tangents[0]!, cross(transportedAtSeam, unbankedSide[0]!)),
     dot(transportedAtSeam, unbankedSide[0]!),
@@ -131,7 +178,9 @@ export function generateTrackGeometry(definition: TrackDefinition): TrackGeometr
 
   const samples: TrackGeometrySample[] = raw.map((entry, index) => {
     const correction = seamAngle * (index / sampleCount);
-    const correctedSide = normalize(rotateAroundAxis(unbankedSide[index]!, tangents[index]!, correction));
+    const correctedSide = normalize(
+      rotateAroundAxis(unbankedSide[index]!, tangents[index]!, correction),
+    );
     const correctedUp = normalize(cross(correctedSide, tangents[index]!));
     const side = normalize(rotateAroundAxis(correctedSide, tangents[index]!, -entry.bankingRad));
     const normal = normalize(rotateAroundAxis(correctedUp, tangents[index]!, -entry.bankingRad));
@@ -167,7 +216,10 @@ export function generateTrackGeometry(definition: TrackDefinition): TrackGeometr
     roadIndices.push(left, right, nextLeft, right, nextRight, nextLeft);
   }
 
-  const surfaceMap: Record<string, TrackSurfaceDefinition> = Object.create(null) as Record<string, TrackSurfaceDefinition>;
+  const surfaceMap: Record<string, TrackSurfaceDefinition> = Object.create(null) as Record<
+    string,
+    TrackSurfaceDefinition
+  >;
   for (const surface of definition.surfaces) surfaceMap[surface.id] = Object.freeze({ ...surface });
 
   return Object.freeze({

@@ -10,14 +10,23 @@ export interface TrackSurfacePhysics {
   readonly referenceTemperatureC: number;
 }
 
-export function getTrackSurface(geometry: TrackGeometry, surfaceId: string): TrackSurfaceDefinition {
+export function getTrackSurface(
+  geometry: TrackGeometry,
+  surfaceId: string,
+): TrackSurfaceDefinition {
   const surface = geometry.surfaces[surfaceId];
-  if (!surface) throw new Error("Unknown track surface '" + surfaceId + "' on track '" + geometry.trackId + "'.");
+  if (!surface)
+    throw new Error(
+      "Unknown track surface '" + surfaceId + "' on track '" + geometry.trackId + "'.",
+    );
   return surface;
 }
 
 /** Coefficients are data only; tyre calculations remain independent of track material names. */
-export function getTrackSurfacePhysics(geometry: TrackGeometry, surfaceId: string): TrackSurfacePhysics {
+export function getTrackSurfacePhysics(
+  geometry: TrackGeometry,
+  surfaceId: string,
+): TrackSurfacePhysics {
   const surface = getTrackSurface(geometry, surfaceId);
   return Object.freeze({
     surfaceId: surface.id,

@@ -1,15 +1,45 @@
 import type { Pose3, Vec3 } from "../contracts/primitives";
-import type { TrackDefinition, TrackGateDefinition, TrackSurfaceDefinition } from "../contracts/track";
+import type {
+  TrackDefinition,
+  TrackGateDefinition,
+  TrackSurfaceDefinition,
+} from "../contracts/track";
 import { approximateClosedSpline, evaluateClosedSplineAt } from "./spline";
-import { add, clamp, cross, distance, dot, finiteVec3, length, normalizeOr, scale, sub } from "./math";
+import {
+  add,
+  clamp,
+  cross,
+  distance,
+  dot,
+  finiteVec3,
+  length,
+  normalizeOr,
+  scale,
+  sub,
+} from "./math";
 
 export type TrackValidationCode =
-  | "invalid-track" | "invalid-version" | "invalid-coordinate-system" | "invalid-sample-spacing"
-  | "insufficient-control-points" | "invalid-control-point" | "duplicate-control-point"
-  | "invalid-surface" | "duplicate-track-id" | "duplicate-surface-id" | "unknown-surface-reference"
-  | "invalid-gate" | "duplicate-gate-id" | "invalid-sector" | "duplicate-sector-id"
-  | "invalid-spawn" | "duplicate-spawn-id" | "spawn-outside-track" | "spawn-orientation"
-  | "self-intersection" | "seam-discontinuity";
+  | "invalid-track"
+  | "invalid-version"
+  | "invalid-coordinate-system"
+  | "invalid-sample-spacing"
+  | "insufficient-control-points"
+  | "invalid-control-point"
+  | "duplicate-control-point"
+  | "invalid-surface"
+  | "duplicate-track-id"
+  | "duplicate-surface-id"
+  | "unknown-surface-reference"
+  | "invalid-gate"
+  | "duplicate-gate-id"
+  | "invalid-sector"
+  | "duplicate-sector-id"
+  | "invalid-spawn"
+  | "duplicate-spawn-id"
+  | "spawn-outside-track"
+  | "spawn-orientation"
+  | "self-intersection"
+  | "seam-discontinuity";
 
 export interface TrackValidationIssue {
   readonly code: TrackValidationCode;
@@ -24,7 +54,10 @@ export interface TrackValidationResult {
 export class TrackValidationError extends Error {
   readonly issues: readonly TrackValidationIssue[];
   constructor(issues: readonly TrackValidationIssue[]) {
-    super("Track definition is invalid:\n" + issues.map((issue) => "- " + issue.path + ": " + issue.message).join("\n"));
+    super(
+      "Track definition is invalid:\n" +
+        issues.map((issue) => "- " + issue.path + ": " + issue.message).join("\n"),
+    );
     this.name = "TrackValidationError";
     this.issues = Object.freeze([...issues]);
   }
@@ -39,11 +72,18 @@ interface Projection {
   readonly elevationDifferenceM: number;
 }
 
-function projectOntoPolyline(point: Vec3, samples: ReturnType<typeof approximateClosedSpline>): Projection {
+function projectOntoPolyline(
+  point: Vec3,
+  samples: ReturnType<typeof approximateClosedSpline>,
+): Projection {
   let bestDistance = Number.POSITIVE_INFINITY;
   let best: Projection = {
-    distanceM: bestDistance, lateralOffsetM: 0, leftWidthM: 0, rightWidthM: 0,
-    tangent: { x: 0, y: 0, z: -1 }, elevationDifferenceM: bestDistance,
+    distanceM: bestDistance,
+    lateralOffsetM: 0,
+    leftWidthM: 0,
+    rightWidthM: 0,
+    tangent: { x: 0, y: 0, z: -1 },
+    elevationDifferenceM: bestDistance,
   };
   for (let index = 0; index < samples.length; index += 1) {
     const a = samples[index]!.point;
@@ -78,22 +118,57 @@ function validSurface(
   addError: (code: TrackValidationCode, path: string, message: string) => void,
 ): void {
   if (typeof surface.displayName !== "string" || !surface.displayName.trim()) {
-    addError("invalid-surface", path + ".displayName", "Surface displayName must be a non-empty string.");
+    addError(
+      "invalid-surface",
+      path + ".displayName",
+      "Surface displayName must be a non-empty string.",
+    );
   }
-  if (surface.surfaceType && !["asphalt", "painted", "concrete", "gravel", "grass", "custom"].includes(surface.surfaceType)) {
+  if (
+    surface.surfaceType &&
+    !["asphalt", "painted", "concrete", "gravel", "grass", "custom"].includes(surface.surfaceType)
+  ) {
     addError("invalid-surface", path + ".surfaceType", "Surface type is not supported.");
   }
   if (!Number.isFinite(surface.gripScale) || surface.gripScale <= 0 || surface.gripScale > 3) {
-    addError("invalid-surface", path + ".gripScale", "Grip scale must be finite, greater than 0 and no more than 3.");
+    addError(
+      "invalid-surface",
+      path + ".gripScale",
+      "Grip scale must be finite, greater than 0 and no more than 3.",
+    );
   }
-  if (!Number.isFinite(surface.rollingResistanceScale) || surface.rollingResistanceScale < 0 || surface.rollingResistanceScale > 5) {
-    addError("invalid-surface", path + ".rollingResistanceScale", "Rolling-resistance scale must be finite and between 0 and 5.");
+  if (
+    !Number.isFinite(surface.rollingResistanceScale) ||
+    surface.rollingResistanceScale < 0 ||
+    surface.rollingResistanceScale > 5
+  ) {
+    addError(
+      "invalid-surface",
+      path + ".rollingResistanceScale",
+      "Rolling-resistance scale must be finite and between 0 and 5.",
+    );
   }
-  if (!Number.isFinite(surface.roughnessScale) || surface.roughnessScale < 0 || surface.roughnessScale > 10) {
-    addError("invalid-surface", path + ".roughnessScale", "Roughness scale must be finite and between 0 and 10.");
+  if (
+    !Number.isFinite(surface.roughnessScale) ||
+    surface.roughnessScale < 0 ||
+    surface.roughnessScale > 10
+  ) {
+    addError(
+      "invalid-surface",
+      path + ".roughnessScale",
+      "Roughness scale must be finite and between 0 and 10.",
+    );
   }
-  if (!Number.isFinite(surface.referenceTemperatureC) || surface.referenceTemperatureC < -50 || surface.referenceTemperatureC > 100) {
-    addError("invalid-surface", path + ".referenceTemperatureC", "Reference temperature must be finite and between -50 °C and 100 °C.");
+  if (
+    !Number.isFinite(surface.referenceTemperatureC) ||
+    surface.referenceTemperatureC < -50 ||
+    surface.referenceTemperatureC > 100
+  ) {
+    addError(
+      "invalid-surface",
+      path + ".referenceTemperatureC",
+      "Reference temperature must be finite and between -50 °C and 100 °C.",
+    );
   }
 }
 
@@ -128,14 +203,22 @@ function validGate(
   if (alignment < 0.35) addError("Gate forwardNormal must point along the circuit direction.");
   const gateAxis = normalizeOr(sub(gate.end, gate.start), projection.tangent);
   if (Math.abs(dot(gateAxis, projection.tangent)) > 0.35) {
-    addError("Gate endpoints must span across the road, approximately perpendicular to the circuit tangent.");
+    addError(
+      "Gate endpoints must span across the road, approximately perpendicular to the circuit tangent.",
+    );
   }
   const roadWidth = projection.leftWidthM + projection.rightWidthM;
-  if (gateLength < roadWidth * 0.8) addError("Gate span must cover at least 80% of the local road width.");
+  if (gateLength < roadWidth * 0.8)
+    addError("Gate span must cover at least 80% of the local road width.");
   if (gateLength > roadWidth * 2.8) addError("Gate span is implausibly wider than the road.");
 }
 
-function intersection2D(a: Vec3, b: Vec3, c: Vec3, d: Vec3): { readonly ta: number; readonly tb: number } | null {
+function intersection2D(
+  a: Vec3,
+  b: Vec3,
+  c: Vec3,
+  d: Vec3,
+): { readonly ta: number; readonly tb: number } | null {
   const abx = b.x - a.x;
   const abz = b.z - a.z;
   const cdx = d.x - c.x;
@@ -149,7 +232,10 @@ function intersection2D(a: Vec3, b: Vec3, c: Vec3, d: Vec3): { readonly ta: numb
   return ta > 1e-5 && ta < 1 - 1e-5 && tb > 1e-5 && tb < 1 - 1e-5 ? { ta, tb } : null;
 }
 
-function detectSelfIntersections(samples: ReturnType<typeof approximateClosedSpline>, errors: TrackValidationIssue[]): void {
+function detectSelfIntersections(
+  samples: ReturnType<typeof approximateClosedSpline>,
+  errors: TrackValidationIssue[],
+): void {
   const points = samples.map((sample) => sample.point.position);
   for (let i = 0; i < points.length; i += 1) {
     const a = points[i]!;
@@ -167,7 +253,14 @@ function detectSelfIntersections(samples: ReturnType<typeof approximateClosedSpl
         errors.push({
           code: "self-intersection",
           path: "centerline[" + i + "]",
-          message: "Spline segment " + i + " crosses non-adjacent segment " + j + " at a vertical separation of " + Math.abs(yA - yB).toFixed(2) + " m.",
+          message:
+            "Spline segment " +
+            i +
+            " crosses non-adjacent segment " +
+            j +
+            " at a vertical separation of " +
+            Math.abs(yA - yB).toFixed(2) +
+            " m.",
         });
         return;
       }
@@ -188,37 +281,69 @@ function poseForward(pose: Pose3): Vec3 {
   const qy = y / magnitude;
   const qz = z / magnitude;
   const qw = w / magnitude;
-  return normalizeOr({
-    x: -2 * (qx * qz + qy * qw),
-    y: -2 * (qy * qz - qx * qw),
-    z: -(1 - 2 * (qx * qx + qy * qy)),
-  }, { x: 0, y: 0, z: -1 });
+  return normalizeOr(
+    {
+      x: -2 * (qx * qz + qy * qw),
+      y: -2 * (qy * qz - qx * qw),
+      z: -(1 - 2 * (qx * qx + qy * qy)),
+    },
+    { x: 0, y: 0, z: -1 },
+  );
 }
 
 export function validateTrackDefinition(track: TrackDefinition): TrackValidationResult {
   const errors: TrackValidationIssue[] = [];
   const warnings: TrackValidationIssue[] = [];
-  const addError = (code: TrackValidationCode, path: string, message: string) => errors.push({ code, path, message });
+  const addError = (code: TrackValidationCode, path: string, message: string) =>
+    errors.push({ code, path, message });
   if (!track || typeof track !== "object") {
     addError("invalid-track", "track", "Track definition must be an object.");
-    return Object.freeze({ valid: false, errors: Object.freeze(errors), warnings: Object.freeze(warnings) });
+    return Object.freeze({
+      valid: false,
+      errors: Object.freeze(errors),
+      warnings: Object.freeze(warnings),
+    });
   }
-  if (typeof track.id !== "string" || !track.id.trim()) addError("invalid-track", "id", "Track id must be a non-empty string.");
-  if (typeof track.displayName !== "string" || !track.displayName.trim()) addError("invalid-track", "displayName", "Track displayName must be a non-empty string.");
-  if (!Number.isInteger(track.version) || track.version < 1) addError("invalid-version", "version", "Track version must be a positive integer.");
-  if (track.coordinateSystem !== "right-handed-y-up") addError("invalid-coordinate-system", "coordinateSystem", "Only the right-handed Y-up coordinate system is supported.");
-  if (!Number.isFinite(track.sampleSpacingM) || track.sampleSpacingM < 0.25 || track.sampleSpacingM > 5) {
-    addError("invalid-sample-spacing", "sampleSpacingM", "Sample spacing must be finite and between 0.25 m and 5 m.");
+  if (typeof track.id !== "string" || !track.id.trim())
+    addError("invalid-track", "id", "Track id must be a non-empty string.");
+  if (typeof track.displayName !== "string" || !track.displayName.trim())
+    addError("invalid-track", "displayName", "Track displayName must be a non-empty string.");
+  if (!Number.isInteger(track.version) || track.version < 1)
+    addError("invalid-version", "version", "Track version must be a positive integer.");
+  if (track.coordinateSystem !== "right-handed-y-up")
+    addError(
+      "invalid-coordinate-system",
+      "coordinateSystem",
+      "Only the right-handed Y-up coordinate system is supported.",
+    );
+  if (
+    !Number.isFinite(track.sampleSpacingM) ||
+    track.sampleSpacingM < 0.25 ||
+    track.sampleSpacingM > 5
+  ) {
+    addError(
+      "invalid-sample-spacing",
+      "sampleSpacingM",
+      "Sample spacing must be finite and between 0.25 m and 5 m.",
+    );
   }
 
   const centerline = Array.isArray(track.centerline) ? track.centerline : [];
   const surfaces = Array.isArray(track.surfaces) ? track.surfaces : [];
   const sectors = Array.isArray(track.sectors) ? track.sectors : [];
   const spawns = Array.isArray(track.spawns) ? track.spawns : [];
-  if (centerline.length < 4) addError("insufficient-control-points", "centerline", "A closed spline requires at least four ordered control points.");
-  if (!surfaces.length) addError("invalid-surface", "surfaces", "At least one track surface definition is required.");
-  if (!Array.isArray(track.sectors)) addError("invalid-sector", "sectors", "Sectors must be an array.");
-  if (spawns.length < 2) addError("invalid-spawn", "spawns", "At least two starting grid spawn positions are required.");
+  if (centerline.length < 4)
+    addError(
+      "insufficient-control-points",
+      "centerline",
+      "A closed spline requires at least four ordered control points.",
+    );
+  if (!surfaces.length)
+    addError("invalid-surface", "surfaces", "At least one track surface definition is required.");
+  if (!Array.isArray(track.sectors))
+    addError("invalid-sector", "sectors", "Sectors must be an array.");
+  if (spawns.length < 2)
+    addError("invalid-spawn", "spawns", "At least two starting grid spawn positions are required.");
 
   const surfaceIds = new Set<string>();
   for (const [index, surface] of surfaces.entries()) {
@@ -227,7 +352,12 @@ export function validateTrackDefinition(track: TrackDefinition): TrackValidation
       addError("invalid-surface", path + ".id", "Surface id must be a non-empty string.");
       continue;
     }
-    if (surfaceIds.has(surface.id)) addError("duplicate-surface-id", path + ".id", "Surface id '" + surface.id + "' is duplicated.");
+    if (surfaceIds.has(surface.id))
+      addError(
+        "duplicate-surface-id",
+        path + ".id",
+        "Surface id '" + surface.id + "' is duplicated.",
+      );
     surfaceIds.add(surface.id);
     validSurface(surface, path, addError);
   }
@@ -236,23 +366,60 @@ export function validateTrackDefinition(track: TrackDefinition): TrackValidation
   for (const [index, point] of centerline.entries()) {
     const path = "centerline[" + index + "]";
     if (!point || !finiteVec3(point.position)) {
-      addError("invalid-control-point", path + ".position", "Control point position must contain finite X, Y (elevation), and Z values.");
+      addError(
+        "invalid-control-point",
+        path + ".position",
+        "Control point position must contain finite X, Y (elevation), and Z values.",
+      );
       hasValidCenterline = false;
       continue;
     }
-    if (!Number.isFinite(point.leftWidthM) || point.leftWidthM <= 0) addError("invalid-control-point", path + ".leftWidthM", "Left track width must be a positive finite value in metres.");
-    if (!Number.isFinite(point.rightWidthM) || point.rightWidthM <= 0) addError("invalid-control-point", path + ".rightWidthM", "Right track width must be a positive finite value in metres.");
-    if (Math.abs(point.position.y) > 100) addError("invalid-control-point", path + ".position.y", "Elevation must be within ±100 m of the track datum.");
-    if (!Number.isFinite(point.bankingRad) || Math.abs(point.bankingRad) > Math.PI / 3) addError("invalid-control-point", path + ".bankingRad", "Banking must be finite and within ±60 degrees.");
+    if (!Number.isFinite(point.leftWidthM) || point.leftWidthM <= 0)
+      addError(
+        "invalid-control-point",
+        path + ".leftWidthM",
+        "Left track width must be a positive finite value in metres.",
+      );
+    if (!Number.isFinite(point.rightWidthM) || point.rightWidthM <= 0)
+      addError(
+        "invalid-control-point",
+        path + ".rightWidthM",
+        "Right track width must be a positive finite value in metres.",
+      );
+    if (Math.abs(point.position.y) > 100)
+      addError(
+        "invalid-control-point",
+        path + ".position.y",
+        "Elevation must be within ±100 m of the track datum.",
+      );
+    if (!Number.isFinite(point.bankingRad) || Math.abs(point.bankingRad) > Math.PI / 3)
+      addError(
+        "invalid-control-point",
+        path + ".bankingRad",
+        "Banking must be finite and within ±60 degrees.",
+      );
     if (typeof point.surfaceId !== "string" || !surfaceIds.has(point.surfaceId)) {
-      addError("unknown-surface-reference", path + ".surfaceId", "Surface reference '" + String(point.surfaceId) + "' does not exist.");
+      addError(
+        "unknown-surface-reference",
+        path + ".surfaceId",
+        "Surface reference '" + String(point.surfaceId) + "' does not exist.",
+      );
     }
     const next = centerline[(index + 1) % centerline.length];
     if (next?.position && finiteVec3(next.position)) {
       const segmentLength = distance(point.position, next.position);
-      if (segmentLength < 0.1) addError("duplicate-control-point", path, "Adjacent control points, including the closing pair, must be at least 0.1 m apart.");
+      if (segmentLength < 0.1)
+        addError(
+          "duplicate-control-point",
+          path,
+          "Adjacent control points, including the closing pair, must be at least 0.1 m apart.",
+        );
       else if (Math.abs(next.position.y - point.position.y) / segmentLength > 0.25) {
-        addError("invalid-control-point", path + ".position.y", "Elevation grade between adjacent control points must not exceed 25%.");
+        addError(
+          "invalid-control-point",
+          path + ".position.y",
+          "Elevation grade between adjacent control points must not exceed 25%.",
+        );
       }
     }
   }
@@ -266,17 +433,31 @@ export function validateTrackDefinition(track: TrackDefinition): TrackValidation
     const seamBefore = normalizeOr(sub(nearEnd, justBeforeEnd), { x: 0, y: 0, z: -1 });
     const seamAfter = normalizeOr(sub(justAfterStart, start), { x: 0, y: 0, z: -1 });
     if (dot(seamBefore, seamAfter) < 0.75) {
-      addError("seam-discontinuity", "centerline", "The closed spline tangent is discontinuous at the start/finish seam.");
+      addError(
+        "seam-discontinuity",
+        "centerline",
+        "The closed spline tangent is discontinuous at the start/finish seam.",
+      );
     }
-    if (centerline[0] && centerline.at(-1) && distance(centerline[0].position, centerline.at(-1)!.position) < 0.5) {
-      warnings.push({ code: "duplicate-control-point", path: "centerline", message: "The last control point nearly duplicates the first; closure is implicit and should not repeat the seam point." });
+    if (
+      centerline[0] &&
+      centerline.at(-1) &&
+      distance(centerline[0].position, centerline.at(-1)!.position) < 0.5
+    ) {
+      warnings.push({
+        code: "duplicate-control-point",
+        path: "centerline",
+        message:
+          "The last control point nearly duplicates the first; closure is implicit and should not repeat the seam point.",
+      });
     }
     detectSelfIntersections(samples, errors);
 
     const gateIds = new Set<string>();
     const checkGateId = (gate: TrackGateDefinition, path: string) => {
       if (!gate?.id) return;
-      if (gateIds.has(gate.id)) addError("duplicate-gate-id", path + ".id", "Gate id '" + gate.id + "' is duplicated.");
+      if (gateIds.has(gate.id))
+        addError("duplicate-gate-id", path + ".id", "Gate id '" + gate.id + "' is duplicated.");
       gateIds.add(gate.id);
     };
     validGate(track.startFinish, "startFinish", samples, errors);
@@ -285,9 +466,19 @@ export function validateTrackDefinition(track: TrackDefinition): TrackValidation
     const sectorIds = new Set<string>();
     for (const [index, sector] of sectors.entries()) {
       const path = "sectors[" + index + "]";
-      if (typeof sector?.id !== "string" || !sector.id.trim() || typeof sector.name !== "string" || !sector.name.trim()) {
+      if (
+        typeof sector?.id !== "string" ||
+        !sector.id.trim() ||
+        typeof sector.name !== "string" ||
+        !sector.name.trim()
+      ) {
         addError("invalid-sector", path, "Every sector needs a non-empty id and name.");
-      } else if (sectorIds.has(sector.id)) addError("duplicate-sector-id", path + ".id", "Sector id '" + sector.id + "' is duplicated.");
+      } else if (sectorIds.has(sector.id))
+        addError(
+          "duplicate-sector-id",
+          path + ".id",
+          "Sector id '" + sector.id + "' is duplicated.",
+        );
       if (sector?.id) sectorIds.add(sector.id);
       if (sector?.gate) {
         validGate(sector.gate, path + ".gate", samples, errors);
@@ -298,25 +489,47 @@ export function validateTrackDefinition(track: TrackDefinition): TrackValidation
     const spawnIds = new Set<string>();
     for (const [index, spawn] of spawns.entries()) {
       const path = "spawns[" + index + "]";
-      if (typeof spawn?.id !== "string" || !spawn.id.trim()) addError("invalid-spawn", path + ".id", "Spawn id must be a non-empty string.");
-      if (spawn?.id && spawnIds.has(spawn.id)) addError("duplicate-spawn-id", path + ".id", "Spawn id '" + spawn.id + "' is duplicated.");
+      if (typeof spawn?.id !== "string" || !spawn.id.trim())
+        addError("invalid-spawn", path + ".id", "Spawn id must be a non-empty string.");
+      if (spawn?.id && spawnIds.has(spawn.id))
+        addError("duplicate-spawn-id", path + ".id", "Spawn id '" + spawn.id + "' is duplicated.");
       if (spawn?.id) spawnIds.add(spawn.id);
       if (!validPose(spawn?.pose)) {
-        addError("invalid-spawn", path + ".pose", "Spawn pose requires finite position and a finite, non-zero quaternion.");
+        addError(
+          "invalid-spawn",
+          path + ".pose",
+          "Spawn pose requires finite position and a finite, non-zero quaternion.",
+        );
         continue;
       }
       const projection = projectOntoPolyline(spawn.pose.position, samples);
-      const localWidth = projection.lateralOffsetM < 0 ? projection.leftWidthM : projection.rightWidthM;
-      if (Math.abs(projection.lateralOffsetM) > localWidth - 0.2 || Math.abs(projection.elevationDifferenceM) > 2.5) {
-        addError("spawn-outside-track", path + ".pose.position", "Spawn position must lie inside road boundaries and within 2.5 m of local road elevation.");
+      const localWidth =
+        projection.lateralOffsetM < 0 ? projection.leftWidthM : projection.rightWidthM;
+      if (
+        Math.abs(projection.lateralOffsetM) > localWidth - 0.2 ||
+        Math.abs(projection.elevationDifferenceM) > 2.5
+      ) {
+        addError(
+          "spawn-outside-track",
+          path + ".pose.position",
+          "Spawn position must lie inside road boundaries and within 2.5 m of local road elevation.",
+        );
       }
       if (dot(poseForward(spawn.pose), projection.tangent) < 0.35) {
-        addError("spawn-orientation", path + ".pose.rotation", "Spawn orientation must face forward along the circuit tangent.");
+        addError(
+          "spawn-orientation",
+          path + ".pose.rotation",
+          "Spawn orientation must face forward along the circuit tangent.",
+        );
       }
     }
   }
 
-  return Object.freeze({ valid: errors.length === 0, errors: Object.freeze(errors), warnings: Object.freeze(warnings) });
+  return Object.freeze({
+    valid: errors.length === 0,
+    errors: Object.freeze(errors),
+    warnings: Object.freeze(warnings),
+  });
 }
 
 export function validateTrackCatalogue(tracks: readonly TrackDefinition[]): TrackValidationResult {
@@ -325,14 +538,30 @@ export function validateTrackCatalogue(tracks: readonly TrackDefinition[]): Trac
   const seen = new Set<string>();
   tracks.forEach((track, index) => {
     const result = validateTrackDefinition(track);
-    errors.push(...result.errors.map((issue) => ({ ...issue, path: "tracks[" + index + "]." + issue.path })));
-    warnings.push(...result.warnings.map((issue) => ({ ...issue, path: "tracks[" + index + "]." + issue.path })));
+    errors.push(
+      ...result.errors.map((issue) => ({ ...issue, path: "tracks[" + index + "]." + issue.path })),
+    );
+    warnings.push(
+      ...result.warnings.map((issue) => ({
+        ...issue,
+        path: "tracks[" + index + "]." + issue.path,
+      })),
+    );
     if (track?.id) {
-      if (seen.has(track.id)) errors.push({ code: "duplicate-track-id", path: "tracks[" + index + "].id", message: "Track id '" + track.id + "' is duplicated in the catalogue." });
+      if (seen.has(track.id))
+        errors.push({
+          code: "duplicate-track-id",
+          path: "tracks[" + index + "].id",
+          message: "Track id '" + track.id + "' is duplicated in the catalogue.",
+        });
       seen.add(track.id);
     }
   });
-  return Object.freeze({ valid: errors.length === 0, errors: Object.freeze(errors), warnings: Object.freeze(warnings) });
+  return Object.freeze({
+    valid: errors.length === 0,
+    errors: Object.freeze(errors),
+    warnings: Object.freeze(warnings),
+  });
 }
 
 export function assertValidTrackDefinition(track: TrackDefinition): void {

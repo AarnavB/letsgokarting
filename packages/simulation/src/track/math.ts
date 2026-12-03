@@ -8,7 +8,8 @@ export const add = (a: Vec3, b: Vec3): Vec3 => vec3(a.x + b.x, a.y + b.y, a.z + 
 export const sub = (a: Vec3, b: Vec3): Vec3 => vec3(a.x - b.x, a.y - b.y, a.z - b.z);
 export const scale = (v: Vec3, n: number): Vec3 => vec3(v.x * n, v.y * n, v.z * n);
 export const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
-export const cross = (a: Vec3, b: Vec3): Vec3 => vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+export const cross = (a: Vec3, b: Vec3): Vec3 =>
+  vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
 export const lengthSquared = (v: Vec3): number => dot(v, v);
 export const length = (v: Vec3): number => Math.sqrt(lengthSquared(v));
 export const distance = (a: Vec3, b: Vec3): number => length(sub(a, b));
@@ -17,12 +18,21 @@ export const normalize = (v: Vec3): Vec3 => {
   if (magnitude < EPSILON) throw new Error("Cannot normalize a zero-length vector.");
   return scale(v, 1 / magnitude);
 };
-export const normalizeOr = (v: Vec3, fallback: Vec3): Vec3 => (length(v) < EPSILON ? fallback : normalize(v));
+export const normalizeOr = (v: Vec3, fallback: Vec3): Vec3 =>
+  length(v) < EPSILON ? fallback : normalize(v);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-export const lerpVec3 = (a: Vec3, b: Vec3, t: number): Vec3 => vec3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
-export const finiteVec3 = (v: Vec3): boolean => !!v && typeof v === "object" && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
-export const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
-export const wrapDistance = (distanceM: number, lengthM: number): number => ((distanceM % lengthM) + lengthM) % lengthM;
+export const lerpVec3 = (a: Vec3, b: Vec3, t: number): Vec3 =>
+  vec3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
+export const finiteVec3 = (v: Vec3): boolean =>
+  !!v &&
+  typeof v === "object" &&
+  Number.isFinite(v.x) &&
+  Number.isFinite(v.y) &&
+  Number.isFinite(v.z);
+export const clamp = (value: number, min: number, max: number): number =>
+  Math.max(min, Math.min(max, value));
+export const wrapDistance = (distanceM: number, lengthM: number): number =>
+  ((distanceM % lengthM) + lengthM) % lengthM;
 
 export function rotateAroundAxis(vector: Vec3, axis: Vec3, angleRad: number): Vec3 {
   const unitAxis = normalize(axis);

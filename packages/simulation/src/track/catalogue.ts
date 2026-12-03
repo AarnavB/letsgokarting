@@ -1,5 +1,10 @@
 import type { Quaternion, Vec3 } from "../contracts/primitives";
-import type { TrackControlPoint, TrackDefinition, TrackGateDefinition, TrackSurfaceDefinition } from "../contracts/track";
+import type {
+  TrackControlPoint,
+  TrackDefinition,
+  TrackGateDefinition,
+  TrackSurfaceDefinition,
+} from "../contracts/track";
 import { add, cross, normalize, rotateAroundAxis, scale, sub, vec3 } from "./math";
 
 interface AuthoredPoint {
@@ -13,19 +18,50 @@ interface AuthoredPoint {
 }
 
 const SURFACES: readonly TrackSurfaceDefinition[] = Object.freeze([
-  Object.freeze({ id: "asphalt", displayName: "Karting asphalt", surfaceType: "asphalt", gripScale: 1, rollingResistanceScale: 1, roughnessScale: 1, referenceTemperatureC: 25 }),
-  Object.freeze({ id: "painted", displayName: "Painted kerb", surfaceType: "painted", gripScale: 0.82, rollingResistanceScale: 1.12, roughnessScale: 1.35, referenceTemperatureC: 25 }),
-  Object.freeze({ id: "concrete", displayName: "Pit apron concrete", surfaceType: "concrete", gripScale: 0.9, rollingResistanceScale: 1.04, roughnessScale: 0.85, referenceTemperatureC: 25 }),
+  Object.freeze({
+    id: "asphalt",
+    displayName: "Karting asphalt",
+    surfaceType: "asphalt",
+    gripScale: 1,
+    rollingResistanceScale: 1,
+    roughnessScale: 1,
+    referenceTemperatureC: 25,
+  }),
+  Object.freeze({
+    id: "painted",
+    displayName: "Painted kerb",
+    surfaceType: "painted",
+    gripScale: 0.82,
+    rollingResistanceScale: 1.12,
+    roughnessScale: 1.35,
+    referenceTemperatureC: 25,
+  }),
+  Object.freeze({
+    id: "concrete",
+    displayName: "Pit apron concrete",
+    surfaceType: "concrete",
+    gripScale: 0.9,
+    rollingResistanceScale: 1.04,
+    roughnessScale: 0.85,
+    referenceTemperatureC: 25,
+  }),
 ]);
 
-function toControlPoints(points: readonly AuthoredPoint[], defaultWidthM: number): readonly TrackControlPoint[] {
-  return Object.freeze(points.map((point, index) => Object.freeze({
-    position: Object.freeze(vec3(point.x, point.elevation ?? 0, point.z)),
-    leftWidthM: point.leftWidth ?? defaultWidthM,
-    rightWidthM: point.rightWidth ?? defaultWidthM,
-    bankingRad: point.bank ?? 0,
-    surfaceId: point.surface ?? (index % 13 === 8 ? "painted" : "asphalt"),
-  })));
+function toControlPoints(
+  points: readonly AuthoredPoint[],
+  defaultWidthM: number,
+): readonly TrackControlPoint[] {
+  return Object.freeze(
+    points.map((point, index) =>
+      Object.freeze({
+        position: Object.freeze(vec3(point.x, point.elevation ?? 0, point.z)),
+        leftWidthM: point.leftWidth ?? defaultWidthM,
+        rightWidthM: point.rightWidth ?? defaultWidthM,
+        bankingRad: point.bank ?? 0,
+        surfaceId: point.surface ?? (index % 13 === 8 ? "painted" : "asphalt"),
+      }),
+    ),
+  );
 }
 
 function tangentAt(points: readonly TrackControlPoint[], index: number): Vec3 {
@@ -34,7 +70,11 @@ function tangentAt(points: readonly TrackControlPoint[], index: number): Vec3 {
   return normalize(sub(next, previous));
 }
 
-function gateAt(points: readonly TrackControlPoint[], index: number, id: string): TrackGateDefinition {
+function gateAt(
+  points: readonly TrackControlPoint[],
+  index: number,
+  id: string,
+): TrackGateDefinition {
   const point = points[index]!;
   const tangent = tangentAt(points, index);
   const unbankedRight = normalize(cross(tangent, vec3(0, 1, 0)));
@@ -74,14 +114,19 @@ function createCircuit(args: {
     );
     return Object.freeze({
       id: "grid-" + String(index + 1).padStart(2, "0"),
-      pose: Object.freeze({ position: Object.freeze(position), rotation: quaternionFacing(startTangent) }),
+      pose: Object.freeze({
+        position: Object.freeze(position),
+        rotation: quaternionFacing(startTangent),
+      }),
     });
   });
-  const sectors = args.sectorIndices.map((index, sectorIndex) => Object.freeze({
-    id: "sector-" + (sectorIndex + 1),
-    name: "Sector " + (sectorIndex + 1),
-    gate: gateAt(centerline, index, "sector-gate-" + (sectorIndex + 1)),
-  }));
+  const sectors = args.sectorIndices.map((index, sectorIndex) =>
+    Object.freeze({
+      id: "sector-" + (sectorIndex + 1),
+      name: "Sector " + (sectorIndex + 1),
+      gate: gateAt(centerline, index, "sector-gate-" + (sectorIndex + 1)),
+    }),
+  );
   return Object.freeze({
     id: args.id,
     version: 1,
@@ -169,9 +214,33 @@ const TECHNICAL_POINTS: readonly AuthoredPoint[] = [
 ];
 
 export const TRACK_CATALOGUE = Object.freeze({
-  clubCircuit: createCircuit({ id: "club-circuit", displayName: "Club Circuit", points: CLUB_POINTS, widthM: 4.7, spacingM: 0.75, sectorIndices: [6, 13], spawnCount: 8 }),
-  grandCircuit: createCircuit({ id: "grand-circuit", displayName: "Grand Circuit", points: GRAND_POINTS, widthM: 5.6, spacingM: 0.9, sectorIndices: [7, 15], spawnCount: 12 }),
-  technicalCircuit: createCircuit({ id: "technical-circuit", displayName: "Technical Circuit", points: TECHNICAL_POINTS, widthM: 4.2, spacingM: 0.5, sectorIndices: [4, 11], spawnCount: 8 }),
+  clubCircuit: createCircuit({
+    id: "club-circuit",
+    displayName: "Club Circuit",
+    points: CLUB_POINTS,
+    widthM: 4.7,
+    spacingM: 0.75,
+    sectorIndices: [6, 13],
+    spawnCount: 8,
+  }),
+  grandCircuit: createCircuit({
+    id: "grand-circuit",
+    displayName: "Grand Circuit",
+    points: GRAND_POINTS,
+    widthM: 5.6,
+    spacingM: 0.9,
+    sectorIndices: [7, 15],
+    spawnCount: 12,
+  }),
+  technicalCircuit: createCircuit({
+    id: "technical-circuit",
+    displayName: "Technical Circuit",
+    points: TECHNICAL_POINTS,
+    widthM: 4.2,
+    spacingM: 0.5,
+    sectorIndices: [4, 11],
+    spawnCount: 8,
+  }),
 });
 
 export type TrackCatalogueKey = keyof typeof TRACK_CATALOGUE;
