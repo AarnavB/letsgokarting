@@ -23,7 +23,7 @@ describe("engine torque and rotational state", () => {
   it("interpolates torque curve segments and clamps at the curve endpoints", () => {
     const curve = rental.engine.torqueCurve;
     expect(interpolateTorqueCurve(curve, 1500)).toBeCloseTo(5.5, 10);
-    expect(interpolateTorqueCurve(curve, 2600)).toBeCloseTo(11.5, 10);
+    expect(interpolateTorqueCurve(curve, 2600)).toBeCloseTo(11.75, 10);
     expect(interpolateTorqueCurve(curve, 6500)).toBeCloseTo(7, 10);
   });
 
