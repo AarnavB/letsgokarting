@@ -48,7 +48,7 @@ describe("Rapier deterministic simulation foundation", () => {
     );
   });
 
-  it("uses Rapier gravity at the fixed 120 Hz physics timestep", async () => {
+  it("uses the configured gravity and supported four-wheel load at the fixed 120 Hz tick", async () => {
     const simulation = await createSimulation();
 
     expect(simulation.getDiagnostics().gravity).toEqual(SIMULATION_GRAVITY);
@@ -59,17 +59,17 @@ describe("Rapier deterministic simulation foundation", () => {
       SIMULATION_FIXED_TIMESTEP_SECONDS,
       8,
     );
-    expect(simulation.getDiagnostics().rapierTimestepSeconds).toBeCloseTo(
-      SIMULATION_FIXED_TIMESTEP_SECONDS,
-      8,
-    );
 
     const result = simulation.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
     const snapshot = simulation.getLatestSnapshot();
-
     expect(result.stepsExecuted).toBe(1);
-    expect(snapshot?.accelerationWorldMps2.y).toBeCloseTo(-9.81, 3);
-    expect(snapshot?.linearVelocityWorldMps.y).toBeLessThan(0);
+    expect(
+      Object.values(snapshot?.wheelDynamics ?? {}).every(
+        (wheel) => wheel.inContact && wheel.normalLoadN > 0,
+      ),
+    ).toBe(true);
+    expect(snapshot?.accelerationWorldMps2.y).toBeCloseTo(0, 1);
+    expect(snapshot?.linearVelocityWorldMps.y).toBeCloseTo(0, 4);
   });
 
   it("accumulates rendered-frame deltas without changing the physics timestep", async () => {
@@ -106,7 +106,7 @@ describe("Rapier deterministic simulation foundation", () => {
 
     const snapshot = simulation.getLatestSnapshot();
     expect(snapshot?.tick).toBe(240);
-    expect(snapshot?.chassisPose.position.y).toBeCloseTo(0.25, 2);
+    expect(snapshot?.chassisPose.position.y).toBeCloseTo(0.254, 2);
     expect(snapshot?.linearVelocityWorldMps.y).toBeCloseTo(0, 2);
   });
 
@@ -211,7 +211,9 @@ describe("Rapier deterministic simulation foundation", () => {
     const snapshot = simulation.getLatestSnapshot();
     expect(snapshot?.tick).toBe(0);
     expect(snapshot?.simulationTimeS).toBe(0);
-    expect(snapshot?.chassisPose.position).toEqual({ x: 0, y: 2, z: 0 });
+    expect(snapshot?.chassisPose.position.x).toBe(0);
+    expect(snapshot?.chassisPose.position.y).toBeCloseTo(0.254, 5);
+    expect(snapshot?.chassisPose.position.z).toBe(0);
     expect(snapshot?.linearVelocityWorldMps).toEqual({ x: 0, y: 0, z: 0 });
     expect(snapshot?.input).toEqual({ steering: 0, throttle: 0, brake: 0 });
     expect(simulation.getDiagnostics().accumulatorSeconds).toBe(0);

@@ -3,7 +3,7 @@ import type { Pose3, Vec3, WheelCorner, WheelSet } from "./primitives";
 export interface InputCommand {
   /** Normalized steering request in [-1, 1]. */
   readonly steering: number;
-  /** Normalized pedal requests in [0, 1]. */
+  /** Normalized pedal requests in [0, 1]. Throttle has no engine before the powertrain stage. */
   readonly throttle: number;
   readonly brake: number;
 }
@@ -29,6 +29,19 @@ export interface WheelTelemetry {
   readonly temperatureC: number;
 }
 
+/** Snapshot form of wheel telemetry before a thermal model exists. */
+export interface WheelDynamicsSnapshot extends Omit<WheelTelemetry, "temperatureC"> {
+  readonly tyreRadiusM: number;
+  readonly tyreWidthM: number;
+  readonly hubPositionWorldM: Vec3;
+  readonly pointVelocityWorldMps: Vec3;
+  readonly longitudinalVelocityMps: number;
+  readonly lateralVelocityMps: number;
+  /** Null when the wheel ray did not hit a surface within the tyre radius. */
+  readonly contactPointWorldM: Vec3 | null;
+  readonly contactNormalWorld: Vec3 | null;
+}
+
 export interface VehicleTelemetry {
   readonly tick: number;
   readonly simulationTimeS: number;
@@ -49,7 +62,7 @@ export interface WheelRenderPose {
 
 /**
  * Immutable physics state captured after a completed fixed step.
- * Wheel render poses and full vehicle telemetry are added by later vehicle-system stages.
+ * Engine, transmission and tyre temperature telemetry remain absent until implemented.
  */
 export interface SimulationSnapshot {
   readonly tick: number;
@@ -61,5 +74,6 @@ export interface SimulationSnapshot {
   /** The input command latched at the beginning of this snapshot's physics tick. */
   readonly input: InputCommand;
   readonly wheels?: WheelSet<WheelRenderPose>;
+  readonly wheelDynamics?: WheelSet<WheelDynamicsSnapshot>;
   readonly telemetry?: VehicleTelemetry;
 }
