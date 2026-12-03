@@ -27,6 +27,32 @@ afterEach(() => {
 });
 
 describe("four-wheel Rapier integration", () => {
+  it("allocates support load through real wheel contact forces on first touchdown", async () => {
+    const simulation = await createSimulation();
+    let touchdown: ReturnType<DeterministicSimulation["getLatestSnapshot"]> = null;
+
+    for (let tick = 0; tick < 90; tick += 1) {
+      advanceTicks(simulation, 1);
+      const snapshot = simulation.getLatestSnapshot();
+      const contacting = Object.values(snapshot?.wheelDynamics ?? {}).filter(
+        (wheel) => wheel.inContact,
+      ).length;
+      if (contacting === 4) {
+        touchdown = snapshot;
+        break;
+      }
+    }
+
+    expect(touchdown).not.toBeNull();
+    const wheels = Object.values(touchdown?.wheelDynamics ?? {});
+    expect(wheels.every((wheel) => wheel.normalLoadN > 0)).toBe(true);
+    expect(wheels.reduce((sum, wheel) => sum + wheel.normalLoadN, 0)).toBeCloseTo(
+      DEFAULT_KART_DEFINITION.chassis.massKg * 9.81,
+      5,
+    );
+    expect(touchdown?.accelerationWorldMps2.y).toBeGreaterThan(-2);
+  });
+
   it("starts airborne and then resolves four independent ground contacts", async () => {
     const simulation = await createSimulation();
     expect(
