@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -28,24 +28,19 @@ jobs:
       - name: Install locked npm workspaces
         run: npm ci --no-audit --no-fund
 
-      - name: Format source for extraction
+      - name: Format source with repository-pinned Prettier
         run: npm run format
 
-      - name: Upload formatted source snapshot
-        uses: actions/upload-artifact@v4
-        with:
-          name: kart-rendering-formatted-source
-          path: |
-            apps/web/src/app/App.tsx
-            apps/web/src/input/driving-input.ts
-            apps/web/src/input/driving-input.test.ts
-            apps/web/src/rendering/camera/driver-camera.ts
-            apps/web/src/rendering/DrivingViewport.tsx
-            apps/web/src/rendering/snapshot-interpolation.ts
-            apps/web/src/rendering/snapshot-interpolation.test.ts
-            apps/web/src/rendering/vehicle/kart-renderer.ts
-            apps/web/src/rendering/vehicle/kart-renderer.test.ts
-            apps/web/src/styles/global.css
+      - name: Commit formatted application sources
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/src/app/App.tsx apps/web/src/input/driving-input.ts apps/web/src/input/driving-input.test.ts apps/web/src/rendering/camera/driver-camera.ts apps/web/src/rendering/DrivingViewport.tsx apps/web/src/rendering/snapshot-interpolation.ts apps/web/src/rendering/snapshot-interpolation.test.ts apps/web/src/rendering/vehicle/kart-renderer.ts apps/web/src/rendering/vehicle/kart-renderer.test.ts apps/web/src/styles/global.css
+          if ! git diff --cached --quiet; then
+            git commit -m "style: format kart rendering sources"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Run verification suite
         run: npm run check
