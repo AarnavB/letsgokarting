@@ -10,6 +10,7 @@ import {
   type WheelCorner,
 } from "@letsgokarting/simulation";
 import type { DrivingRuntime } from "../../integration/DrivingRuntime";
+import type { KeyboardInputBindings } from "../../input/driving-input";
 import type { DrivingPreferences } from "../../state/useDrivingPreferences";
 import type { AppSection } from "../../state/navigation";
 
@@ -260,7 +261,9 @@ export function SettingsScreen({
 }) {
   const [capturing, setCapturing] = useState<string | null>(null);
   const updateBinding = (field: keyof DrivingPreferences["keyboardBindings"], code: string) => {
-    const next = { ...preferences.keyboardBindings, [field]: field === "clutch" ? code : [code] };
+    const next: KeyboardInputBindings = field === "clutch"
+      ? { ...preferences.keyboardBindings, clutch: code }
+      : { ...preferences.keyboardBindings, [field]: [code] } as KeyboardInputBindings;
     onChange({ keyboardBindings: next });
     setCapturing(null);
   };
