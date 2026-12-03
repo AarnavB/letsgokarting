@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 260" role="img">
+<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#5b6c70" opacity=".4"/></pattern></defs>
+<rect width="480" height="260" rx="10" fill="url(#dots)"/>
+<path d="M58 198 C44 123 61 55 133 51 C212 47 219 108 277 97 C350 80 335 24 410 37 C467 48 459 116 418 152 C382 184 336 166 317 211 C299 250 224 243 203 208 C181 173 119 174 58 198" stroke="#68777d" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M58 198 C44 123 61 55 133 51 C212 47 219 108 277 97 C350 80 335 24 410 37 C467 48 459 116 418 152 C382 184 336 166 317 211 C299 250 224 243 203 208 C181 173 119 174 58 198" stroke="#26363a" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M58 198 C44 123 61 55 133 51 C212 47 219 108 277 97 C350 80 335 24 410 37 C467 48 459 116 418 152 C382 184 336 166 317 211 C299 250 224 243 203 208 C181 173 119 174 58 198" stroke="#aeb9b5" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="4 9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="58" cy="198" r="5" fill="#10171b" stroke="#b7f34a" stroke-width="2"/><circle cx="58" cy="198" r="1.5" fill="#b7f34a"/><circle cx="277" cy="97" r="5" fill="#10171b" stroke="#b7f34a" stroke-width="2"/><circle cx="277" cy="97" r="1.5" fill="#b7f34a"/><circle cx="418" cy="152" r="5" fill="#10171b" stroke="#b7f34a" stroke-width="2"/><circle cx="418" cy="152" r="1.5" fill="#b7f34a"/>
+<g transform="translate(400 216)"><rect width="42" height="17" rx="2" fill="#151f25" stroke="#65757a"/><path d="M4 2h8v13H4zm16 0h8v13h-8zm16 0h-8v13h8z" fill="#e6ece9"/></g>
+<text x="18" y="25" fill="#75858a" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="2">GRAND CIRCUIT / SCHEMATIC</text></svg>
