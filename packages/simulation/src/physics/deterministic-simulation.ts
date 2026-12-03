@@ -84,6 +84,7 @@ export interface SimulationFrameResult extends FrameAdvanceResult {
 
 type RapierWorld = InstanceType<typeof RAPIER.World>;
 type RapierRigidBody = ReturnType<RapierWorld["createRigidBody"]>;
+type RapierCollider = ReturnType<RapierWorld["createCollider"]>;
 
 interface MutableWheelState {
   angularVelocityRadPerS: number;
@@ -224,6 +225,8 @@ export class DeterministicSimulation implements SimulationPort {
   private readonly initialLinearVelocityWorldMps: Vec3;
   private world: RapierWorld | null = null;
   private chassis: RapierRigidBody | null = null;
+  /** Queryable non-chassis surfaces. The ground is the sole surface collider at this stage. */
+  private wheelQueryColliders: RapierCollider[] = [];
   private tick = 0;
   private pendingInput: InputCommand = NEUTRAL_INPUT;
   private latchedInput: InputCommand = NEUTRAL_INPUT;
@@ -385,14 +388,14 @@ export class DeterministicSimulation implements SimulationPort {
       world.timestep = SIMULATION_FIXED_TIMESTEP_SECONDS;
 
       const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-      const groundCollider = RAPIER.ColliderDesc.cuboid(
+      const groundColliderDesc = RAPIER.ColliderDesc.cuboid(
         GROUND_HALF_EXTENTS.x,
         GROUND_HALF_EXTENTS.y,
         GROUND_HALF_EXTENTS.z,
       )
         .setTranslation(0, -GROUND_HALF_EXTENTS.y, 0)
         .setFriction(1);
-      world.createCollider(groundCollider, groundBody);
+      const groundCollider = world.createCollider(groundColliderDesc, groundBody);
 
       const dimensions = this.kart.chassis.dimensions;
       const mass = this.kart.chassis.massKg;
@@ -430,6 +433,8 @@ export class DeterministicSimulation implements SimulationPort {
       chassisBody.setLinvel(this.initialLinearVelocityWorldMps, true);
       this.world = world;
       this.chassis = chassisBody;
+      // Register only environment surfaces for wheel queries; the chassis is never queryable.
+      this.wheelQueryColliders = [groundCollider];
 
       for (const corner of WHEEL_CORNERS) {
         this.wheelStates[corner].angularVelocityRadPerS =
@@ -438,6 +443,7 @@ export class DeterministicSimulation implements SimulationPort {
       }
     } catch (error) {
       world.free();
+      this.wheelQueryColliders = [];
       throw error;
     }
   }
@@ -446,62 +452,50 @@ export class DeterministicSimulation implements SimulationPort {
     this.world?.free();
     this.world = null;
     this.chassis = null;
+    this.wheelQueryColliders = [];
   }
 
   private queryWheelContact(
-    world: RapierWorld,
     chassis: RapierRigidBody,
     hubPositionWorldM: Vec3,
     downDirectionWorld: Vec3,
     radiusM: number,
   ): { readonly point: Vec3; readonly normal: Vec3 } | null {
     const ray = new RAPIER.Ray(hubPositionWorldM, downDirectionWorld);
-    const hit = world.castRay(
-      ray,
-      radiusM + CONTACT_RAY_EPSILON_M,
-      true,
-      undefined,
-      undefined,
-      undefined,
-      chassis,
-      (collider) => collider.parent()?.handle !== chassis.handle,
-    );
-    if (hit === null) return null;
+    const maxToi = radiusM + CONTACT_RAY_EPSILON_M;
+    let nearestTimeOfImpact = Number.POSITIVE_INFINITY;
+    let nearestNormal: Vec3 | null = null;
 
-    // The broad-phase query selects the first permitted collider. Query that exact shape for its
-    // surface normal so the contact result always comes from the collider that was actually hit.
-    const intersection = hit.collider.castRayAndGetNormal(
-      ray,
-      radiusM + CONTACT_RAY_EPSILON_M,
-      true,
-    );
-    if (intersection === null) return null;
+    // Cast separately against each registered environment shape. The chassis collider is excluded
+    // structurally: it is never added to this private surface-query list.
+    for (const collider of this.wheelQueryColliders) {
+      if (collider.parent()?.handle === chassis.handle) continue;
 
-    if (
-      !Number.isFinite(intersection.normal.x) ||
-      !Number.isFinite(intersection.normal.y) ||
-      !Number.isFinite(intersection.normal.z) ||
-      Math.hypot(
-        intersection.normal.x,
-        intersection.normal.y,
-        intersection.normal.z,
-      ) <= 1e-12
-    ) {
-      throw new Error(
-        `Invalid Rapier wheel normal: ${JSON.stringify({
-          normal: intersection.normal,
-          timeOfImpact: intersection.timeOfImpact,
-          rayOrigin: ray.origin,
-          rayDirection: ray.dir,
-          hitPoint: ray.pointAt(intersection.timeOfImpact),
-          chassisPosition: chassis.translation(),
-        })}`,
-      );
+      const intersection = collider.castRayAndGetNormal(ray, maxToi, true);
+      if (intersection === null || intersection.timeOfImpact >= nearestTimeOfImpact) {
+        continue;
+      }
+
+      const normal = intersection.normal;
+      const normalMagnitude = Math.hypot(normal.x, normal.y, normal.z);
+      // A solid ray that starts inside a shape can report TOI=0 with a zero normal. It is not a
+      // valid new wheel contact and must not fabricate support.
+      if (
+        !Number.isFinite(normalMagnitude) ||
+        normalMagnitude <= 1e-12 ||
+        intersection.timeOfImpact <= 0
+      ) {
+        continue;
+      }
+
+      nearestTimeOfImpact = intersection.timeOfImpact;
+      nearestNormal = normalizeVec3(normal);
     }
 
+    if (nearestNormal === null) return null;
     return {
-      point: freezeVec3(ray.pointAt(intersection.timeOfImpact)),
-      normal: normalizeVec3(intersection.normal),
+      point: freezeVec3(ray.pointAt(nearestTimeOfImpact)),
+      normal: freezeVec3(nearestNormal),
     };
   }
 
@@ -558,7 +552,7 @@ export class DeterministicSimulation implements SimulationPort {
     for (const corner of WHEEL_CORNERS) {
       const definition = this.kart.wheels[corner];
       const hub = transformPoint(chassisPosition, chassisRotation, definition.hubPositionLocalM);
-      const contact = this.queryWheelContact(world, chassis, hub, down, definition.tyre.radiusM);
+      const contact = this.queryWheelContact(chassis, hub, down, definition.tyre.radiusM);
       contacts[corner] = contact !== null;
       contactPoints[corner] = contact?.point ?? null;
       contactNormals[corner] = contact?.normal ?? null;
