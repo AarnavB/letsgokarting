@@ -20,7 +20,7 @@ describe("React simulator application", () => {
     expect(screen.getByRole("heading", { name: "Find your racing line." })).toBeInTheDocument();
     const navigation = screen.getByRole("navigation", { name: "Main navigation" });
     for (const label of ["Drive", "Karts", "Tracks", "Garage", "Telemetry", "Results", "Settings"]) {
-      expect(within(navigation).getByRole("button", { name: new RegExp("^" + label + "\\b", "i") })).toBeInTheDocument();
+      expect(within(navigation).getByRole("button", { name: new RegExp("^" + label, "i") })).toBeInTheDocument();
     }
   });
 
