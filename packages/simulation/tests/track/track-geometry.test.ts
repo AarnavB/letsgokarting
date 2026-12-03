@@ -78,7 +78,7 @@ describe("track definition validation", () => {
       makePosition(0, 0), makePosition(20, 20), makePosition(0, 20), makePosition(20, 0),
       makePosition(30, -10), makePosition(30, 30), makePosition(-10, 30), makePosition(-10, -10),
     ].map((position, index) => ({ position, leftWidthM: 4, rightWidthM: 4, bankingRad: 0, surfaceId: "asphalt", id: index }));
-    const centerline = crossing.map(({ id: _id, ...point }) => point);
+    const centerline = crossing.map(({ position, leftWidthM, rightWidthM, bankingRad, surfaceId }) => ({ position, leftWidthM, rightWidthM, bankingRad, surfaceId }));
     const result = validateTrackDefinition(cloneTrack(base, { centerline }));
     expect(result.errors.some((issue) => issue.code === "self-intersection")).toBe(true);
   });
