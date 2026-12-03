@@ -4,7 +4,7 @@ A browser-based 3D go-kart racing simulator built with React, TypeScript, Vite, 
 
 ## Project status
 
-The repository contains the architecture baseline, npm workspace and React application shell, deterministic Rapier foundation, four-wheel vehicle dynamics, and an engine/clutch/transmission/locked-axle layer. Three data-driven kart presets are available. The simulation advances engine and wheel states at a fixed 120 Hz and publishes immutable snapshots. A framework-independent track core validates declarative closed-circuit definitions, generates canonical road geometry and resolves physical surfaces for three original circuits. A separate Three.js adapter renders that geometry and data-driven trackside features, while a Rapier adapter creates matching static road, runoff, kerb and barrier colliders. Wheel ray contacts now pass surface grip and rolling-resistance scales into the tyre model. Kart body rendering, tyre temperature evolution, suspension, kart-selection UI, AI and race sessions remain out of scope.
+The repository contains the architecture baseline, npm workspace and React application shell, deterministic Rapier foundation, four-wheel vehicle dynamics, and an engine/clutch/transmission/locked-axle layer. Three data-driven kart presets are available. The simulation advances engine and wheel states at a fixed 120 Hz and publishes immutable snapshots. A framework-independent track core validates declarative closed-circuit definitions, generates canonical road geometry and resolves physical surfaces for three original circuits. A separate Three.js adapter renders that geometry and data-driven trackside features, while a Rapier adapter creates matching static road, runoff, kerb and barrier colliders. Wheel ray contacts now pass surface grip and rolling-resistance scales into the tyre model. The web application now renders procedural kart models from the three configured presets, interpolates physics snapshots, and provides a first-person Club Circuit driving viewport with a chase camera and keyboard/Gamepad input. Tyre temperature evolution, suspension, kart-selection UI, AI and race sessions remain out of scope.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for system boundaries, fixed-step and overload policy, Rapier lifecycle decisions, snapshot protocol, testing strategy, and the implementation roadmap.
 
@@ -49,9 +49,9 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 │   └── web/
 │       └── src/
 │           ├── app/          # React application shell
-│           ├── input/        # Future keyboard and gamepad adapters
-│           ├── integration/  # Typed boundary to simulation package
-│           ├── rendering/    # Three.js track scene adapter, viewport and future kart renderer
+│           ├── input/        # Keyboard and Gamepad command adapters
+│           ├── integration/  # DrivingRuntime and typed simulation boundary
+│           ├── rendering/    # Three.js track, kart, snapshot interpolation and cameras
 │           ├── state/        # Frontend application state
 │           ├── styles/
 │           └── ui/           # Navigation, HUD, and menus
@@ -98,7 +98,7 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 - Input is copied when submitted and latched immediately before a fixed physics tick. The chassis-only foundation records input but does not yet apply vehicle controls.
 - Snapshots are immutable copies. They include tick, simulation time, chassis pose, linear and angular velocity, acceleration, and the input latched for that tick.
 - Rapier handles and the mutable world never cross the package boundary. The renderer cannot mutate authoritative state.
-- The web workspace contains a Three.js track scene adapter and a WebGL viewport. It consumes canonical track geometry and owns scene objects/GPU resources; the kart renderer and camera-follow integration remain future work.
+- The web workspace contains Three.js track and procedural kart renderers, physics snapshot interpolation, a first-person/chase camera controller, and a browser input adapter. These remain presentation-side consumers of immutable snapshots and do not calculate or mutate vehicle motion.
 - Track meshes are created only by the web rendering adapter. Static track collision shapes are registered only by the simulation/Rapier adapter. Both are derived from the same immutable canonical geometry and environment feature generator.
 
 ## Deterministic simulation foundation
@@ -177,3 +177,32 @@ No new runtime dependency was added. The main menu, kart selection, kart model r
 
 
 Track wheel rays allow a bounded 30 mm compliance envelope beyond nominal tyre radius on loaded circuits to avoid losing support during small chassis pitch/roll transients. Contact points and normals still come from the exact Rapier surface hit; the fallback test ground keeps its original contact tolerance.
+
+
+## Driving viewport
+
+The Drive workspace now starts a practice runtime on the authored Club Circuit with the Rental 4-stroke preset. It uses the existing deterministic simulation factory and protocol. The Three.js scene renders the existing canonical track geometry and a procedural kart model; chassis, wheel hub position/orientation, front-wheel steering and wheel spin are read from immutable `SimulationSnapshot` values and interpolated between completed physics ticks.
+
+The primary camera is mounted at a driver's-eye position and shows the kart nose, steering wheel and front wheel assemblies. Use the in-viewport controls to switch to the third-person chase camera and adjust the base field of view. The camera adds only low-amplitude presentation vibration and restrained brake feedback; it does not affect physics.
+
+### Driving controls
+
+| Input | Action |
+| --- | --- |
+| W / Up | Throttle |
+| S / Down | Brake |
+| A / Left | Steer left |
+| D / Right | Steer right |
+| R | Reset kart to the configured start position |
+| Shift | Sequential upshift |
+| Ctrl | Sequential downshift |
+| Space | Manual clutch (shifter preset) |
+| C | Toggle cockpit / chase camera |
+
+A standard-mapped Gamepad uses left stick X for analogue steering, right trigger (button 7) for throttle, left trigger (button 6) for braking, A / bottom button (button 0) for clutch, right shoulder (button 5) for upshift, and left shoulder (button 4) for downshift. Inputs are sampled in the web workspace and sent through `InputCommand`; the simulation core has no DOM or Gamepad API dependency.
+
+The three kart presets remain data definitions from the simulation package. Their procedural visuals are assembled from chassis dimensions, wheel hub positions, tyre radii and widths, and optional powertrain presence; the renderer does not create independent movement, steering, suspension or drivetrain calculations. These models are visual references rather than manufacturer-specific CAD.
+
+### Scope and known limitations
+
+This stage does not introduce a menu/selection flow, live HUD, AI, race sessions, lap timing, tyre thermal evolution or a suspension model. The default runtime uses the Rental 4-stroke on Club Circuit; selecting another preset is currently a runtime configuration change, not a user-facing selection workflow. A Gamepad is supported through the browser's standard mapping and the documented button indices. Engine/tyre audio, weather, trackside asset libraries and calibrated kart mesh detail are future presentation work.

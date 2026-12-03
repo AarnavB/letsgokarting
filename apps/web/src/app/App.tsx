@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { TrackViewport } from "../rendering/TrackViewport";
+import { DrivingViewport } from "../rendering/DrivingViewport";
 import { MainNavigation } from "../ui/navigation/MainNavigation";
 import type { AppSection } from "../state/navigation";
 
@@ -20,7 +20,7 @@ export function App() {
         </a>
         <div className="system-status" aria-label="Application status">
           <span className="status-dot" />
-          DEVELOPMENT SHELL
+          DRIVING RUNTIME
         </div>
       </header>
 
@@ -30,7 +30,7 @@ export function App() {
           <MainNavigation activeSection={activeSection} onSelect={setActiveSection} />
           <div className="sidebar-footer">
             <span className="status-dot status-dot-muted" />
-            <span>SIMULATION OFFLINE</span>
+            CLUB CIRCUIT / PRACTICE
           </div>
         </aside>
 
@@ -39,27 +39,28 @@ export function App() {
             <>
               <div className="page-heading">
                 <div>
-                  <p className="eyebrow">DRIVING SESSION</p>
+                  <p className="eyebrow">DRIVING SESSION / CLUB CIRCUIT</p>
                   <h1>Drive</h1>
                   <p className="page-description">
-                    The simulator workspace is ready for its physics and rendering stages.
+                    First-person kart driving with physics-authored wheel motion and an optional
+                    chase view.
                   </p>
                 </div>
-                <span className="session-chip">NO SESSION ACTIVE</span>
+                <span className="session-chip">PRACTICE · RENTAL 4-STROKE</span>
               </div>
-              <TrackViewport />
-              <div className="status-grid" aria-label="Simulator status">
+              <DrivingViewport />
+              <div className="status-grid" aria-label="Driving controls and runtime">
                 <div className="status-card">
-                  <span className="eyebrow">PHYSICS</span>
-                  <strong>Not initialized</strong>
+                  <span className="eyebrow">DRIVING INPUT</span>
+                  <strong>W / A / S / D or arrow keys</strong>
                 </div>
                 <div className="status-card">
-                  <span className="eyebrow">RENDERER</span>
-                  <strong>Viewport pending</strong>
+                  <span className="eyebrow">CAMERA</span>
+                  <strong>C key or cockpit / chase controls</strong>
                 </div>
                 <div className="status-card">
-                  <span className="eyebrow">SESSION</span>
-                  <strong>Practice / Time Trial</strong>
+                  <span className="eyebrow">SEQUENTIAL SHIFT</span>
+                  <strong>Shift / Ctrl · Space clutch</strong>
                 </div>
               </div>
             </>
@@ -69,7 +70,7 @@ export function App() {
               <h1>{activeSection === "garage" ? "Kart garage" : "Track selection"}</h1>
               <p>
                 This navigation entry is wired into the application shell. Its data and selection
-                workflows will be added in later implementation stages.
+                workflows are intentionally deferred.
               </p>
             </section>
           )}

@@ -1,6 +1,6 @@
 # Simulator Architecture
 
-**Status:** Architecture baseline, deterministic vehicle/powertrain simulation, canonical track geometry, Three.js track rendering, and Rapier track collision/surface integration implemented  
+**Status:** Architecture baseline, deterministic vehicle/powertrain simulation, canonical track geometry, Three.js track rendering, Rapier track collision/surface integration, procedural kart rendering, physics snapshot interpolation, driving cameras and browser input integration implemented  
 **Scope:** System boundaries, data contracts, implemented simulation stages, validation requirements, and deferred integration work.
 
 ## 1. Repository assessment
@@ -568,3 +568,50 @@ A `trackDefinition` can be supplied when creating `DeterministicSimulation`; geo
 Track tests verify the road vertex/index identity consumed by the Rapier adapter, surface-group index accounting, collider registration/removal, duplicate-load protection, wheel ray contact on a generated circuit, material coefficient propagation, and powered kart support while driving. Renderer tests verify canonical position/normal/index parity, surface grouping, environment feature presence, duplicate registration and GPU-resource disposal. Existing wheel, vehicle and powertrain integration tests remain in the same CI run.
 
 The road remains a triangulated closed ribbon. Terrain, physical grass, runoff outside explicitly configured wheel-support strips, guardrail end caps, continuous rail bending, pit buildings and high-detail scenery are not generated. Barriers and trackside objects use repeated oriented cuboids, and kerbs use raised surface meshes; these are useful collision proxies rather than certified safety structures. The track renderer currently previews the Club Circuit, not a full track-selection UI. Shadow casting is enabled, but per-device shadow-map tuning, reflection probes, weather, sky simulation, kart visual assets, AI, lap timing and race sessions remain deferred. No WebGL work is performed by the simulation package, and no Rapier handle crosses into the renderer.
+
+
+## 18. Procedural kart rendering, driving cameras and browser input
+
+### Runtime integration
+
+The web app's `DrivingRuntime` creates a simulation through `createDeterministicSimulation`, passing one existing `KartDefinition` and the canonical Club Circuit `TrackDefinition`. The selected preset is one of `KART_CONFIGURATIONS.rentalFourStroke`, `sprintTwoStroke` or `shifter125`. The simulation package remains framework independent; the runtime owns only the `SimulationPort`, selected definitions, and the previous/current immutable snapshots.
+
+For every fixed-step publication, the runtime advances its previous/current snapshot pair. Each render frame calls the normal `advanceFrame` scheduler and receives its interpolation alpha, then derives an interpolated presentation snapshot. Chassis position is linearly interpolated, chassis/wheel rotations use quaternion slerp, wheel spin uses shortest-path wrapped-angle interpolation, and wheel hub positions are interpolated independently. No interpolated value is sent back into Rapier or the simulation.
+
+### Kart renderer
+
+`apps/web/src/rendering/vehicle/kart-renderer.ts` creates procedural Three.js meshes from the supplied kart definition. It includes the chassis pan and frame rails, front bumper, rear bumper, nose fairing, side pods, seat, steering wheel/column, front steering links, rear axle, individual tyre/rim/hub assemblies and an engine representation when the definition has a powertrain. Wheel tyre radius and width come from each `WheelDefinition`; chassis proportions use `KartDimensions`. The renderer uses visual-only materials and does not add manufacturers' logos, paid assets or assumed performance specifications.
+
+Each wheel assembly is placed from the corresponding snapshot `WheelRenderPose`. The wheel quaternion follows its snapshot orientation (including front road-wheel steering), and the wheel spin group follows the snapshot `spinAngleRad`. The steering rim follows the snapshot's latched steering input. The renderer does not calculate chassis movement, road-wheel angles, wheel spin, tyre force, suspension or drivetrain behaviour. It owns Three.js geometries/materials and disposes them on teardown.
+
+### Driving cameras
+
+`DrivingCameraController` is presentation-only. Cockpit mode attaches the camera to a driver-eye offset derived from the configured kart dimensions and keeps the nose, steering wheel and front wheel assemblies in the view. Chase mode follows behind and above the interpolated chassis pose and looks toward the kart. Both modes use smoothed position/orientation changes and expose a clamped adjustable FOV (55–90 degrees). Cockpit feedback is limited to a small deterministic engine/road vibration and a restrained brake-dependent pitch/FOV response. Camera output is never consumed by physics.
+
+### Browser input boundary
+
+`apps/web/src/input/driving-input.ts` owns keyboard event listeners and receives sampled Gamepad objects from the viewport animation loop. It converts device state to the normalized `InputCommand` contract and never imports Rapier or uses simulation internals.
+
+Keyboard defaults:
+- W / Up: throttle; S / Down: brake.
+- A / Left: left steering; D / Right: right steering.
+- R: reset the active simulation to the configured spawn.
+- Shift: sequential upshift; Ctrl: sequential downshift.
+- Space: clutch (the clutch binding is configurable in the adapter).
+
+Standard Gamepad mapping:
+- Axis 0: analogue steering with a configurable deadzone.
+- Button 7 / right trigger: throttle; Button 6 / left trigger: brake.
+- Button 0: clutch; Button 5 / right shoulder: upshift; Button 4 / left shoulder: downshift.
+
+Shift commands are rising-edge requests. Device APIs and event listeners remain inside the web workspace; commands cross into the simulation only through `SimulationPort.setInput`.
+
+### First playable viewport
+
+`DrivingViewport` replaces the earlier static development viewport in the active Drive workspace. It creates the Three.js renderer, canonical Club Circuit scene group, procedural kart renderer, browser input adapter and driving camera controller. The frame loop pauses stepping while the page is hidden and uses the existing fixed-step coordinator when visible. The UI exposes cockpit/chase selection and FOV adjustment without adding a complete kart-selection menu or live HUD.
+
+### Validation
+
+Web tests cover all three kart model configurations, presence of procedural chassis/body/engine parts, four independent wheel assemblies, physics-authored wheel placement, steering input presentation, wheel rotation and GPU resource disposal. Additional tests cover interpolation, wrapped wheel spin, driver/chase camera placement, FOV limits and brake feedback, keyboard/Gamepad mappings, simulation runtime creation/reset/disposal and the selected kart definitions.
+
+The simulation package and its physics source are unchanged. The new implementation consumes the existing protocol and public definitions. No tyre temperature, lap-time, AI, suspension or race-session values are added to simulation telemetry.
