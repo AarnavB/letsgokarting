@@ -117,6 +117,29 @@ describe("engine torque and rotational state", () => {
     expect(KART_CONFIGURATIONS.sprintTwoStroke.powertrain?.transmission.gearRatios).toHaveLength(1);
   });
 
+  it("transmits closed-throttle engine braking through an engaged clutch and gear", () => {
+    const state = {
+      ...createPowertrainState(rental),
+      engineAngularVelocityRadPerS: 3800 * (2 * Math.PI / 60),
+      currentGear: 1,
+    };
+    const overallRatio = calculateOverallGearRatio(rental.transmission, 1);
+    const matchedAxleSpeed = state.engineAngularVelocityRadPerS / overallRatio;
+    const step = stepPowertrain(
+      rental,
+      state,
+      neutralInput({ throttle: 0 }),
+      matchedAxleSpeed,
+      0.064,
+      0,
+      1 / 120,
+    );
+
+    expect(step.state.engineTorqueNm).toBeLessThan(0);
+    expect(step.state.clutchTorqueNm).toBeLessThan(0);
+    expect(step.axleDriveTorqueNm).toBeLessThan(0);
+  });
+
   it("keeps torque curves and rotational inertia validation explicit", () => {
     expect(() =>
       interpolateTorqueCurve([{ rpm: 2000, torqueNm: 4 }, { rpm: 2000, torqueNm: 5 }], 2000),
@@ -130,6 +153,27 @@ describe("engine torque and rotational state", () => {
 });
 
 describe("clutch and transmission behaviour", () => {
+  it("cuts positive engine torque at the actual maximum RPM without free-rev overshoot", () => {
+    const state = {
+      ...createPowertrainState(rental),
+      engineAngularVelocityRadPerS:
+        (rental.engine.maximumRpm - 5) * (2 * Math.PI / 60),
+    };
+    const step = stepPowertrain(
+      rental,
+      state,
+      neutralInput({ throttle: 1 }),
+      0,
+      0.064,
+      0,
+      1 / 120,
+    );
+    const resultingRpm =
+      step.state.engineAngularVelocityRadPerS * (60 / (2 * Math.PI));
+    expect(resultingRpm).toBeLessThanOrEqual(rental.engine.maximumRpm + 1e-8);
+    expect(step.state.revLimiterActive).toBe(true);
+  });
+
   it("engages a centrifugal clutch progressively with engine RPM", () => {
     const idleState = createPowertrainState(rental);
     const idleStep = stepPowertrain(
@@ -296,6 +340,35 @@ describe("clutch and transmission behaviour", () => {
       1 / 120,
     );
     expect(extraDown.state.currentGear).toBe(0);
+  });
+
+  it("does not select a gear above the highest ratio or below neutral", () => {
+    const maximumGearState = {
+      ...createPowertrainState(shifter),
+      currentGear: shifter.transmission.gearRatios.length,
+    };
+    const overShift = stepPowertrain(
+      shifter,
+      maximumGearState,
+      neutralInput({ shiftUp: true, clutch: 1 }),
+      0,
+      0.064,
+      0,
+      1 / 120,
+    );
+    expect(overShift.state.currentGear).toBe(shifter.transmission.gearRatios.length);
+
+    const neutralState = { ...createPowertrainState(shifter), shiftDownHeld: false };
+    const underShift = stepPowertrain(
+      shifter,
+      neutralState,
+      neutralInput({ shiftDown: true, clutch: 1 }),
+      0,
+      0.064,
+      0,
+      1 / 120,
+    );
+    expect(underShift.state.currentGear).toBe(0);
   });
 
   it("keeps a single-speed kart fixed in its only gear with no gear indicator", () => {
