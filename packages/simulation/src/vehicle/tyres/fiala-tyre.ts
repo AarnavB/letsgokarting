@@ -1,7 +1,7 @@
 export interface FialaTyreInput {
   /** Positive when wheel peripheral speed exceeds forward road speed (traction slip). */
   readonly slipRatio: number;
-  /** Positive when the contact patch moves toward wheel-right; lateral tyre force is then negative. */
+  /** Positive when the contact patch moves toward wheel-right. */
   readonly slipAngleRad: number;
   readonly longitudinalVelocityMps: number;
   readonly normalLoadN: number;
@@ -24,10 +24,10 @@ const ROLLING_RESISTANCE_LOW_SPEED_MPS = 0.05;
 
 /**
  * Pure combined-slip Fiala/brush approximation.
- * Forces are reported on the chassis: +longitudinal follows wheel-forward, +lateral points to
- * wheel-right. Positive traction slip produces +Fx; positive lateral slip produces restoring -Fy.
- * Lateral force uses the Fiala cubic brush equation. Longitudinal force uses smooth tanh saturation.
- * The resultant is projected onto a friction circle so hypot(Fx, Fy) <= mu * Fz.
+ * Forces use wheel coordinates: +longitudinal follows wheel-forward and +lateral points right.
+ * Positive traction slip produces +Fx; positive slip angle produces restoring -Fy.
+ * Lateral force uses a cubic Fiala brush relation; longitudinal force uses tanh saturation.
+ * The resultant is projected onto a friction circle: hypot(Fx, Fy) <= mu * Fz.
  */
 export function calculateFialaTyreForces(input: FialaTyreInput): FialaTyreForces {
   const values = [
@@ -50,7 +50,10 @@ export function calculateFialaTyreForces(input: FialaTyreInput): FialaTyreForces
   if (input.longitudinalStiffnessN <= 0 || input.corneringStiffnessNPerRad <= 0) {
     throw new RangeError("Tyre stiffness values must be greater than zero.");
   }
-  if ((input.rollingResistanceCoefficient ?? 0) < 0 || (input.surfaceGripScale ?? 1) < 0) {
+  if (
+    (input.rollingResistanceCoefficient ?? 0) < 0 ||
+    (input.surfaceGripScale ?? 1) < 0
+  ) {
     throw new RangeError("Rolling resistance and surface grip scale cannot be negative.");
   }
 

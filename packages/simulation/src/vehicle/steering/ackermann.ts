@@ -12,9 +12,10 @@ export interface AckermannSteeringAngles {
 }
 
 /**
- * Positive steering means a left turn (front-left is the inside wheel).
- * The normalized input is mapped to the center road-wheel angle. Ackermann factor 1 uses ideal
- * geometry; factor 0 gives parallel steering. Unsafe geometry is clamped before calculating radius.
+ * Map normalized steering to inside/outside front road-wheel angles.
+ * Positive steering is a left turn, so the front-left wheel is inside.
+ * Ackermann factor 1 uses ideal geometry; factor 0 produces parallel steering.
+ * The center angle is bounded to keep the turn-radius calculation stable.
  */
 export function calculateAckermannSteering(
   normalizedSteering: number,
@@ -29,7 +30,10 @@ export function calculateAckermannSteering(
   if (!Number.isFinite(definition.frontTrackM) || definition.frontTrackM <= 0) {
     throw new RangeError("Front track must be greater than zero.");
   }
-  if (!Number.isFinite(definition.maxRoadWheelAngleRad) || definition.maxRoadWheelAngleRad <= 0) {
+  if (
+    !Number.isFinite(definition.maxRoadWheelAngleRad) ||
+    definition.maxRoadWheelAngleRad <= 0
+  ) {
     throw new RangeError("Maximum road-wheel angle must be greater than zero.");
   }
   if (

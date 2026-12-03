@@ -538,7 +538,7 @@ export class DeterministicSimulation implements SimulationPort {
         steerAngleRad: steeringByCorner[corner],
         tyreRadiusM: definition.tyre.radiusM,
         wheelAngularVelocityRadPerS: this.wheelStates[corner].angularVelocityRadPerS,
-        contactNormalWorld: contact?.normal,
+        contactNormalWorld: contact?.normal ?? null,
       });
     }
 

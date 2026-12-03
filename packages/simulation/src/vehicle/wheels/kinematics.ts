@@ -34,8 +34,8 @@ export interface WheelKinematics {
 }
 
 /**
- * Chassis-local +X is right, +Y is up and -Z is forward. Wheel steering rotates around local +Y.
- * Hub point velocity is v + omega cross r; velocity is resolved in the steered wheel frame.
+ * Chassis-local +X is right, +Y is up and -Z is forward.
+ * Wheel steering rotates around local +Y; hub point velocity is v + omega cross r.
  */
 export function calculateWheelKinematics(input: WheelKinematicsInput): WheelKinematics {
   const values = [
@@ -47,7 +47,10 @@ export function calculateWheelKinematics(input: WheelKinematicsInput): WheelKine
   if (values.some((value) => !Number.isFinite(value))) {
     throw new RangeError("Wheel kinematics inputs must be finite.");
   }
-  if (input.tyreRadiusM <= 0 || (input.lowSpeedThresholdMps ?? 0.5) <= 0) {
+  if (
+    input.tyreRadiusM <= 0 ||
+    (input.lowSpeedThresholdMps ?? 0.5) <= 0
+  ) {
     throw new RangeError("Tyre radius and low-speed threshold must be greater than zero.");
   }
 

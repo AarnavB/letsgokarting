@@ -42,7 +42,9 @@ export function normalizeVec3(value: Vec3, fallback?: Vec3): Vec3 {
 export function rotateVec3ByQuaternion(rotation: Quaternion, value: Vec3): Vec3 {
   const norm = Math.hypot(rotation.x, rotation.y, rotation.z, rotation.w);
   if (!Number.isFinite(norm) || norm <= VECTOR_EPSILON) {
-    throw new RangeError("Rotation quaternion must have a finite non-zero magnitude.");
+    throw new RangeError(
+      "Rotation quaternion must have a finite non-zero magnitude.",
+    );
   }
 
   const q = {

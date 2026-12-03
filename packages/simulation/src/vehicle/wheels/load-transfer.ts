@@ -18,22 +18,21 @@ function average(values: readonly number[]): number {
 export interface WheelNormalLoadInput {
   readonly kart: KartDefinition;
   readonly inContact: WheelSet<boolean>;
-  /** Acceleration components in chassis forward (+) and right (+) directions from the prior tick. */
+  /** Prior-tick acceleration in chassis forward (+) and right (+) directions. */
   readonly longitudinalAccelerationMps2: number;
   readonly lateralAccelerationMps2: number;
   readonly gravityMps2?: number;
 }
 
 /**
- * Quasi-static four-corner normal-load allocation.
- * Static load uses the configured COM projection. Longitudinal transfer uses m*a_x*h/wheelbase.
- * Lateral transfer is split 50/50 between axles and divided by each axle's track width. The prior
- * completed tick's acceleration avoids an algebraic force/load iteration. A contacting corner gets
- * positive load; an airborne corner stays at exactly zero and is never assigned a synthetic contact.
+ * Allocate quasi-static normal load across the four wheel contact patches.
+ * Static load follows the configured COM projection. Longitudinal transfer uses m*a*h/wheelbase.
+ * Lateral transfer is split between axles and divided by each axle's track width.
+ * Previous-tick acceleration avoids a same-tick algebraic force/load dependency.
+ * Airborne corners remain at zero load; contacting corners share the available support load.
  *
- * No vertical acceleration feedback is used: gravity support is established immediately on first
- * contact rather than waiting for a previous-tick free-fall acceleration to settle. This is not a
- * suspension model and assumes a locally flat road with no sprung-mass roll dynamics.
+ * Gravity support is established on first contact without vertical-acceleration feedback.
+ * This rigid-chassis approximation assumes a locally flat road and has no suspension or roll state.
  */
 export function calculateWheelNormalLoads(input: WheelNormalLoadInput): WheelSet<number> {
   const numeric = [
@@ -69,7 +68,9 @@ export function calculateWheelNormalLoads(input: WheelNormalLoadInput): WheelSet
     !Number.isFinite(rearTrack) ||
     rearTrack <= 1e-5
   ) {
-    throw new RangeError("Wheel hub positions must define positive wheelbase and axle track widths.");
+    throw new RangeError(
+      "Wheel hub positions must define positive wheelbase and axle track widths.",
+    );
   }
 
   const com = kart.chassis.centerOfMassLocalM;
