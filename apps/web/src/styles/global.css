@@ -678,9 +678,6 @@ h1 {
 }
 
 /* Stage 10 React application styles reuse the Stage 8 prototype token and component sheets. */
-@import "../../../../docs/design/prototype/tokens.css";
-@import "../../../../docs/design/prototype/components.css";
-
 :root {
   color: var(--text);
   background: var(--bg);
