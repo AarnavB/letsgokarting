@@ -1,6 +1,6 @@
 # Simulator Architecture
 
-**Status:** Architecture baseline, workspace, deterministic simulation, and four-wheel vehicle foundation implemented  
+**Status:** Architecture baseline, workspace, deterministic simulation, four-wheel vehicle dynamics, and engine/drivetrain foundation implemented  
 **Scope:** Documentation and compile-time data contracts only. No runtime physics or game loop is implemented in this change.
 
 ## 1. Repository assessment
@@ -310,10 +310,13 @@ The eventual GitHub Actions workflow should install dependencies from the commit
 - Add per-wheel slip kinematics and a brush/Fiala tyre force model.
 - Apply tyre forces at contact points and validate braking/cornering behavior.
 
-### Stage 4 — Powertrain and tyre thermal behavior
-- Implement engine torque curve, rotational inertia, clutch, gearbox, final drive, and rear axle.
-- Implement independent tyre temperature integration and temperature/grip coupling.
-- Add deterministic powertrain and thermal regression tests.
+### Stage 4 — Engine and drivetrain (powertrain implemented; tyre thermal behavior deferred)
+- [x] Implement crankshaft angular speed, rotational inertia, interpolated torque curves, throttle torque, idle control, engine drag, engine braking and a hysteretic rev limiter.
+- [x] Implement centrifugal and manual clutches, clutch slip/torque capacity, fixed single-speed and sequential gearboxes, final drive and shift input.
+- [x] Couple the two rear driven wheels through one locked live-axle angular state and distribute drivetrain torque equally.
+- [x] Add rental four-stroke, 2-stroke sprint and 125cc shifter data presets with explicitly uncalibrated example curves/ratios.
+- [x] Publish actual powertrain telemetry and add pure/integration regression tests.
+- [ ] Implement independent tyre temperature evolution and temperature/grip coupling in a later stage.
 
 ### Stage 5 — Kart definitions and selection
 - Add validated kart configuration loading and at least two meaningfully distinct kart setups.
@@ -436,12 +439,50 @@ This stage adds the first wheel/tyre force layer to the deterministic Rapier cha
 2. Normal loads use the configured center-of-mass projection between actual hub coordinates plus quasi-static longitudinal `m·a·h / wheelbase` and lateral load transfer split across the front and rear axle tracks. Acceleration is sampled from the previous completed fixed tick so the load calculation has no same-tick algebraic dependency. Contacting wheels share the positive support demand; airborne corners remain exactly zero. This is a rigid-chassis approximation, not independent suspension or chassis-roll simulation.
 3. The tyre module calculates each wheel's longitudinal and lateral forces independently. Surface grip defaults to the configured peak coefficient on the temporary ground; track surface lookup is not implemented yet.
 4. The resultant tyre force is constrained by a friction circle `hypot(Fx, Fy) <= μ·Fz`. Normal and tyre force vectors are applied at each wheel's actual world contact point with Rapier `RigidBody.addForceAtPoint`, preserving each contact's moment arm. Rapier then integrates the chassis with the unchanged 1/120-second timestep.
-5. Wheel angular speed integrates tyre reaction torque and configured per-wheel service-brake torque at the same fixed timestep. There is no drive torque: `throttle` is latched but currently has no physical effect.
+5. Wheel angular speed integrates tyre reaction torque and service-brake torque at the fixed timestep. Kart definitions with a powertrain also integrate engine, clutch, transmission and locked rear-axle torque as described in Section 15; the no-powertrain baseline continues to have no drive torque.
 
 ### Tyre model and limitations
 
 The pure Fiala/brush approximation uses the existing longitudinal stiffness, cornering stiffness, peak friction coefficient, rolling resistance and wheel normal load. Longitudinal force uses a stiffness-based smooth saturation; lateral force follows the cubic Fiala brush relation up to its saturation region. A final friction-circle projection enforces the combined grip limit. Zero normal load produces zero tyre force, and extreme slip inputs are bounded for numerical safety.
 
-The existing tyre temperature configuration is retained but no temperature state is integrated or published. Snapshots include deeply frozen per-wheel render poses and wheel-dynamics records with contact, point velocity, resolved wheel velocities, slip, normal load, forces, steering, wheel spin, and configured tyre dimensions. No engine RPM, gear, clutch state, or tyre temperature is fabricated.
+The existing tyre temperature configuration is retained but no temperature state is integrated or published. Snapshots include deeply frozen per-wheel render poses and wheel-dynamics records with contact, point velocity, resolved wheel velocities, slip, normal load, forces, steering, wheel spin, drive torque and configured tyre dimensions. Powertrain telemetry appears only for definitions that actually configure a powertrain; tyre temperature remains absent.
 
-The baseline coefficients and load-transfer model are starting assumptions rather than a calibrated real-world kart setup. Suspension travel, chassis roll, tyre transient relaxation, camber thrust, track material lookup, engine/powertrain, thermal evolution, a completed circuit, rendering, and camera integration remain future work.
+The baseline coefficients and load-transfer model are starting assumptions rather than a calibrated real-world kart setup. Suspension travel, chassis roll, tyre transient relaxation, camber thrust, track material lookup, powertrain calibration, tyre thermal evolution, a completed circuit, rendering, and camera integration remain future work.
+
+
+## 15. Engine, clutch, transmission and locked rear axle
+
+The powertrain is implemented as framework-independent code under `packages/simulation/src/vehicle/powertrain` and advances only from the existing 120 Hz fixed tick. The existing `EngineDefinition`, `TransmissionDefinition`, `PowertrainDefinition`, `WheelDefinition` and `KartDefinition` contracts are reused and extended additively. `SimulationPort` remains unchanged and the protocol stays at version 2: gear-shift and clutch members on `InputCommand`, engine telemetry on `SimulationSnapshot`, and new configuration fields are optional for existing callers.
+
+### Engine state and torque
+
+- Engine speed is stored as crankshaft angular velocity (rad/s). RPM is derived from that integrated state; it is never assigned from vehicle speed.
+- Full-load crankshaft torque is read from the configured torque curve using linear interpolation between strictly ordered points and endpoint clamping. Throttle scales that torque.
+- Crankshaft acceleration is the net torque divided by configured rotational inertia. Net torque includes combustion, a low-speed idle governor, parasitic drag, and throttle-closed engine braking.
+- The rev limiter cuts positive combustion torque at maximum RPM and releases below the limit using configured hysteresis. If the drivetrain mechanically back-drives the engine, overrun RPM can exceed the limiter threshold; the limiter does not erase that mechanical coupling.
+- Engine state is initialized at its configured idle RPM. There is no starter motor, ignition switch, or restart animation in this stage.
+
+### Clutch and transmission
+
+- `clutchType: "centrifugal"` uses a smooth engagement ramp between `clutchEngagementRpm` and `clutchFullEngagementRpm`. Rental and sprint single-speed presets use this type.
+- `clutchType: "manual"` interprets optional `InputCommand.clutch` as a normalized pedal: 0 is engaged and 1 is fully disengaged. A sequential shift is accepted on a rising-edge up/down command only while the clutch input is at least 0.5.
+- Clutch torque opposes relative speed between the crankshaft and gearbox input. The one-step coupled-inertia solution is limited by configured clutch capacity; transmitted torque is then multiplied by the selected gear ratio, final drive and driveline efficiency.
+- A single-speed transmission has exactly one fixed forward ratio and remains in gear 1. Its telemetry explicitly sets `gearIndicatorVisible: false`.
+- A sequential gearbox uses the configured ordered forward ratios. Gear 0 is neutral and gears 1..N are forward; shift requests are edge-triggered and clamped to these limits. Its telemetry exposes gear count and `gearIndicatorVisible: true`.
+
+### Solid rear axle
+
+- When the configured transmission is a `locked-live-axle`, the rear-left and rear-right wheels share one angular velocity and spin phase. Their individual tyre contact, normal load, slip and tyre reaction torque remain separate.
+- The axle integrates the sum of the two tyre reaction torques, total rear brake torque and transmitted drivetrain torque against the combined rear wheel rotational inertia.
+- Engine/gearbox output torque is split equally between the two rear wheel telemetry records. This is a solid axle, not an open differential; no independent left/right speed is calculated.
+- Front wheel rotational states remain independent.
+
+### Configurations and telemetry
+
+`KART_CONFIGURATIONS` exports three typed, data-driven presets: rental 4-stroke (single-speed/centrifugal clutch), 2-stroke sprint (single-speed/centrifugal clutch), and 125cc shifter (six-speed sequential/manual clutch). Their torque points, inertias, engagement RPM values and ratios are example starting assumptions, not manufacturer specifications or measured calibrations.
+
+A snapshot contains `powertrain` telemetry only when its kart definition supplies a powertrain. It reports integrated engine RPM, net crankshaft torque, throttle, current gear, forward gear count, signed clutch slip RPM, clutch and axle torque, clutch-engagement state, engine state, transmission type and gear-indicator visibility. A chassis-only kart has no engine telemetry object. No tyre temperatures or thermal grip values are produced.
+
+### Model boundaries and calibration
+
+The clutch is an idealized capacity-limited torsional coupling solved once per fixed step; this stage does not model clutch heat/wear, dog-ring impact, shift-cut electronics, chain elasticity/lash, starter/ignition, or a measured engine map. The locked rear axle uses the configured tyre rotational inertias and per-wheel contact reaction torques; it is not a differential or independent suspension. Preset values require comparison with measured engine dynamometer curves, gear ratios and track data before claiming manufacturer-level fidelity. Kart-selection UI, tyre thermal evolution, track generation, AI opponents, engine animations and the Three.js kart renderer remain unimplemented.
