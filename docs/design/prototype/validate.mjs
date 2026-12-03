@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import process from "node:process";
+import { log } from "node:console";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const read = (name) => readFileSync(resolve(root, name), "utf8");
@@ -58,4 +60,4 @@ for (const [, path] of html.matchAll(/src="(assets\/[^"]+\.svg)"/g)) {
 assert.ok(!/@import\s+url\(["']?https?:/i.test(tokens + components + screens), "Prototype CSS must not import external stylesheets or fonts");
 const syntax = spawnSync(process.execPath, ["--check", resolve(root, "prototype.js")], { encoding: "utf8" });
 assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout || "prototype.js syntax check failed");
-console.log(`Prototype validation passed: ${required.length} assets, 9 screens, 4 design sections, local references, tokens, components, responsive breakpoints and JavaScript syntax.`);
+log(`Prototype validation passed: ${required.length} assets, 9 screens, 4 design sections, local references, tokens, components, responsive breakpoints and JavaScript syntax.`);
