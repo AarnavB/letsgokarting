@@ -13,9 +13,9 @@ club:{name:"Club Circuit",label:"CLUB",map:"assets/track-club.svg"},
 grand:{name:"Grand Circuit",label:"GRAND",map:"assets/track-grand.svg"},
 technical:{name:"Technical Circuit",label:"TECH",map:"assets/track-technical.svg"}
 };
-let activeView="screens",activeScreen="home",selectedKart="rental",selectedTrack="club";
+let activeScreen="home",selectedKart="rental",selectedTrack="club";
 function view(name){
- if(!views.includes(name))return;activeView=name;
+ if(!views.includes(name))return;
  views.forEach(v=>{const el=document.getElementById("view-"+v);if(el)el.hidden=v!==name});
  document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
  title.textContent=name==="screens"?names[activeScreen]:({components:"Component library",foundations:"Design foundations",responsive:"Responsive layouts"}[name]);
