@@ -8,12 +8,21 @@ import {
   type SimulationSnapshot,
   type TrackDefinition,
 } from "@letsgokarting/simulation";
-import type { KartConfigurationId } from "@letsgokarting/simulation";
+import type { KartConfigurationId, TrackCatalogueKey } from "@letsgokarting/simulation";
 import { interpolateSimulationSnapshots } from "../rendering/snapshot-interpolation";
 
 export interface DrivingRuntimeOptions {
   readonly kartId?: KartConfigurationId;
   readonly trackDefinition?: TrackDefinition;
+  readonly trackId?: TrackCatalogueKey;
+}
+
+export type RuntimeSnapshotListener = (snapshot: SimulationSnapshot) => void;
+
+interface TelemetrySubscriber {
+  readonly listener: RuntimeSnapshotListener;
+  readonly intervalSeconds: number;
+  lastPublishedAtS: number;
 }
 
 /**
@@ -27,6 +36,7 @@ export class DrivingRuntime {
   private previousSnapshot: SimulationSnapshot;
   private currentSnapshot: SimulationSnapshot;
   private readonly unsubscribe: () => void;
+  private readonly telemetrySubscribers = new Set<TelemetrySubscriber>();
   private disposed = false;
 
   private constructor(
@@ -44,13 +54,14 @@ export class DrivingRuntime {
       if (this.disposed) return;
       this.previousSnapshot = this.currentSnapshot;
       this.currentSnapshot = snapshot;
+      this.publishTelemetry(snapshot);
     });
   }
 
   static async create(options: DrivingRuntimeOptions = {}): Promise<DrivingRuntime> {
     const kartId = options.kartId ?? "rentalFourStroke";
     const kartDefinition = KART_CONFIGURATIONS[kartId];
-    const trackDefinition = options.trackDefinition ?? TRACK_CATALOGUE.clubCircuit;
+    const trackDefinition = options.trackDefinition ?? TRACK_CATALOGUE[options.trackId ?? "clubCircuit"];
     const simulation = await createDeterministicSimulation({
       kartDefinition,
       trackDefinition,
@@ -84,6 +95,25 @@ export class DrivingRuntime {
     return interpolateSimulationSnapshots(this.previousSnapshot, this.currentSnapshot, alpha);
   }
 
+  /**
+   * Subscribe to snapshots at a bounded presentation rate. Physics still runs at 120 Hz; React
+   * consumers default to 10 Hz so telemetry overlays do not render on every physics tick.
+   */
+  subscribeTelemetry(listener: RuntimeSnapshotListener, frequencyHz = 10): () => void {
+    this.ensureActive();
+    if (!Number.isFinite(frequencyHz) || frequencyHz <= 0 || frequencyHz > 60) {
+      throw new RangeError("Telemetry subscription frequency must be in (0, 60] Hz.");
+    }
+    const subscriber: TelemetrySubscriber = {
+      listener,
+      intervalSeconds: 1 / frequencyHz,
+      lastPublishedAtS: this.currentSnapshot.simulationTimeS,
+    };
+    this.telemetrySubscribers.add(subscriber);
+    listener(this.currentSnapshot);
+    return () => this.telemetrySubscribers.delete(subscriber);
+  }
+
   reset(): void {
     this.ensureActive();
     this.simulation.reset();
@@ -91,12 +121,27 @@ export class DrivingRuntime {
     if (!snapshot) throw new Error("Simulation reset did not publish a snapshot.");
     this.previousSnapshot = snapshot;
     this.currentSnapshot = snapshot;
+    this.publishTelemetry(snapshot, true);
+  }
+
+  private publishTelemetry(snapshot: SimulationSnapshot, force = false): void {
+    for (const subscriber of this.telemetrySubscribers) {
+      if (
+        force ||
+        snapshot.simulationTimeS - subscriber.lastPublishedAtS + 1e-9 >=
+          subscriber.intervalSeconds
+      ) {
+        subscriber.lastPublishedAtS = snapshot.simulationTimeS;
+        subscriber.listener(snapshot);
+      }
+    }
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.unsubscribe();
+    this.telemetrySubscribers.clear();
     this.simulation.dispose();
   }
 
