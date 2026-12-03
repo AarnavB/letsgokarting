@@ -722,7 +722,7 @@ button {
 
 .live-dot {
   background: var(--positive);
-  box-shadow: 0 0 12px rgba(114, 214, 154, .35);
+  box-shadow: 0 0 12px rgba(114, 214, 154, 0.35);
 }
 
 .app-workspace {
@@ -743,7 +743,7 @@ button {
 .app-sidebar > .eyebrow {
   color: var(--subtle);
   font-size: 9px;
-  letter-spacing: .16em;
+  letter-spacing: 0.16em;
 }
 
 .main-navigation {
@@ -756,7 +756,10 @@ button {
   padding: 10px 11px;
   color: var(--muted);
   background: transparent;
-  transition: background var(--fast), border-color var(--fast), color var(--fast);
+  transition:
+    background var(--fast),
+    border-color var(--fast),
+    color var(--fast);
 }
 
 .navigation-item:hover {
@@ -765,14 +768,14 @@ button {
 }
 
 .navigation-item[aria-current="page"] {
-  border-color: rgba(183, 243, 74, .2);
-  background: rgba(183, 243, 74, .075);
+  border-color: rgba(183, 243, 74, 0.2);
+  background: rgba(183, 243, 74, 0.075);
   color: var(--lime);
 }
 
 .navigation-label {
   font-size: 12px;
-  letter-spacing: .01em;
+  letter-spacing: 0.01em;
 }
 
 .navigation-description {
@@ -801,8 +804,14 @@ button {
 }
 
 @keyframes screen-enter {
-  from { opacity: .65; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0.65;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .screen-page .page-heading {
@@ -812,14 +821,14 @@ button {
 .screen-page h1,
 .drive-heading h1 {
   font-size: clamp(28px, 3vw, 38px);
-  letter-spacing: -.045em;
+  letter-spacing: -0.045em;
 }
 
 .screen-page h2 {
   margin: 0;
   color: var(--text);
   font-size: 18px;
-  letter-spacing: -.025em;
+  letter-spacing: -0.025em;
 }
 
 .page-description {
@@ -838,13 +847,13 @@ button {
   position: relative;
   display: grid;
   min-height: 320px;
-  grid-template-columns: minmax(0, 1.3fr) minmax(220px, .7fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(220px, 0.7fr);
   align-items: center;
   gap: 30px;
   overflow: hidden;
   padding: clamp(26px, 4vw, 54px);
   background:
-    radial-gradient(ellipse at 76% 44%, rgba(183, 243, 74, .08), transparent 42%),
+    radial-gradient(ellipse at 76% 44%, rgba(183, 243, 74, 0.08), transparent 42%),
     linear-gradient(115deg, var(--panel), var(--shell));
 }
 
@@ -854,7 +863,7 @@ button {
   bottom: -125px;
   width: 400px;
   height: 250px;
-  border: 1px solid rgba(183, 243, 74, .11);
+  border: 1px solid rgba(183, 243, 74, 0.11);
   border-radius: 50%;
   content: "";
   transform: rotate(-18deg);
@@ -898,7 +907,7 @@ button {
   padding: 22px;
   border: var(--hairline);
   border-radius: var(--r-md);
-  background: rgba(5, 10, 14, .43);
+  background: rgba(5, 10, 14, 0.43);
 }
 
 .hero-index > span,
@@ -906,7 +915,7 @@ button {
   color: var(--subtle);
   font-size: 8px;
   font-weight: 800;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
 }
 
 .hero-index strong {
@@ -934,7 +943,7 @@ button {
   color: var(--subtle);
   font-size: 8px;
   font-weight: 800;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
 }
 
 .module-grid {
@@ -954,12 +963,15 @@ button {
   background: var(--panel);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--fast), background var(--fast), transform var(--fast);
+  transition:
+    border-color var(--fast),
+    background var(--fast),
+    transform var(--fast);
 }
 
 .module-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(183, 243, 74, .35);
+  border-color: rgba(183, 243, 74, 0.35);
   background: var(--raised);
 }
 
@@ -1001,12 +1013,14 @@ button {
   padding: 17px;
   border-color: var(--border);
   background: var(--panel);
-  transition: border-color var(--fast), background var(--fast);
+  transition:
+    border-color var(--fast),
+    background var(--fast);
 }
 
 .selection-card.selected {
-  border-color: rgba(183, 243, 74, .55);
-  background: linear-gradient(180deg, rgba(183, 243, 74, .045), var(--panel) 34%);
+  border-color: rgba(183, 243, 74, 0.55);
+  background: linear-gradient(180deg, rgba(183, 243, 74, 0.045), var(--panel) 34%);
 }
 
 .selection-card-head {
@@ -1030,7 +1044,7 @@ button {
   border: var(--hairline);
   border-radius: var(--r-sm);
   background:
-    radial-gradient(ellipse at 50% 58%, rgba(183, 243, 74, .1), transparent 55%),
+    radial-gradient(ellipse at 50% 58%, rgba(183, 243, 74, 0.1), transparent 55%),
     linear-gradient(145deg, #15222b, #0c1319);
 }
 
@@ -1052,7 +1066,7 @@ button {
   border: 1px solid #7f943f;
   border-radius: 42% 36% 34% 42%;
   background: linear-gradient(120deg, #b7f34a, #688b30);
-  box-shadow: 0 15px 30px rgba(0,0,0,.35);
+  box-shadow: 0 15px 30px rgba(0, 0, 0, 0.35);
   transform: skewX(-14deg);
 }
 
@@ -1089,12 +1103,22 @@ button {
   background: #090d11;
 }
 
-.kart-silhouette i { left: 17%; }
-.kart-silhouette b { right: 17%; }
+.kart-silhouette i {
+  left: 17%;
+}
+.kart-silhouette b {
+  right: 17%;
+}
 
-.kart-silhouette-2::before { background: linear-gradient(120deg, #e5e9e9, #909da2); }
-.kart-silhouette-2::after { border-color: #d99e4b; }
-.kart-silhouette-3::before { background: linear-gradient(120deg, #c7ed6d, #678c30); }
+.kart-silhouette-2::before {
+  background: linear-gradient(120deg, #e5e9e9, #909da2);
+}
+.kart-silhouette-2::after {
+  border-color: #d99e4b;
+}
+.kart-silhouette-3::before {
+  background: linear-gradient(120deg, #c7ed6d, #678c30);
+}
 
 .kart-select-card h2,
 .track-select-card h2 {
@@ -1133,7 +1157,7 @@ button {
   color: var(--subtle);
   font-size: 8px;
   font-weight: 800;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .metric-tile > strong {
@@ -1171,7 +1195,7 @@ button {
 .selection-footer b {
   color: var(--lime);
   font-size: 9px;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .fine-print {
@@ -1203,12 +1227,12 @@ button {
   margin-bottom: 3px;
   color: var(--subtle);
   font-size: 8px;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .garage-layout {
   display: grid;
-  grid-template-columns: minmax(230px, .7fr) minmax(0, 1.3fr);
+  grid-template-columns: minmax(230px, 0.7fr) minmax(0, 1.3fr);
   gap: 14px;
 }
 
@@ -1453,11 +1477,11 @@ button {
 }
 
 .hud-panel {
-  border: 1px solid rgba(211, 224, 226, .18);
+  border: 1px solid rgba(211, 224, 226, 0.18);
   border-radius: var(--r-sm);
   padding: 11px 13px;
-  background: rgba(7, 13, 17, .84);
-  box-shadow: 0 7px 24px rgba(0,0,0,.22);
+  background: rgba(7, 13, 17, 0.84);
+  box-shadow: 0 7px 24px rgba(0, 0, 0, 0.22);
   backdrop-filter: blur(10px);
 }
 
@@ -1466,7 +1490,7 @@ button {
   color: #9eabb0;
   font-size: 8px;
   font-weight: 800;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
 }
 
 .speed-panel {
@@ -1496,7 +1520,7 @@ button {
   color: var(--lime);
   font-size: 7px;
   font-weight: 800;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
 }
 
 .rpm-panel {
@@ -1514,7 +1538,7 @@ button {
   color: var(--muted);
   font-size: 7px;
   font-weight: 800;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
 }
 
 .hud-rpm-value {
@@ -1594,7 +1618,7 @@ button {
 .hud-wheel {
   display: grid;
   gap: 3px;
-  border-left: 1px solid rgba(211, 224, 226, .13);
+  border-left: 1px solid rgba(211, 224, 226, 0.13);
   padding-left: 8px;
 }
 
@@ -1613,7 +1637,7 @@ button {
   color: var(--warning);
   font-size: 6px;
   font-weight: 800;
-  letter-spacing: .07em;
+  letter-spacing: 0.07em;
 }
 
 .contact-state.contact {
@@ -1653,7 +1677,7 @@ button {
   color: #a9b5b8;
   font-size: 7px;
   font-weight: 800;
-  letter-spacing: .07em;
+  letter-spacing: 0.07em;
 }
 
 .hud-pedal > i {
@@ -1685,7 +1709,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid rgba(211, 224, 226, .13);
+  border-top: 1px solid rgba(211, 224, 226, 0.13);
   margin-top: 8px;
   padding-top: 7px;
 }
@@ -1709,7 +1733,7 @@ button {
 .hud-status-row b {
   color: #91a0a5;
   font-size: 6px;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .hud-status-row i {
@@ -1790,7 +1814,7 @@ button {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(5, 9, 12, .62);
+  background: rgba(5, 9, 12, 0.62);
   backdrop-filter: blur(7px);
 }
 

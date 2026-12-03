@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  DEFAULT_KEYBOARD_BINDINGS,
-  type KeyboardInputBindings,
-} from "../input/driving-input";
+import { DEFAULT_KEYBOARD_BINDINGS, type KeyboardInputBindings } from "../input/driving-input";
 import type { DrivingCameraMode } from "../rendering/camera/driver-camera";
 
 export interface DrivingPreferences {
@@ -31,10 +28,14 @@ function normalizeBindings(value: unknown): KeyboardInputBindings {
   const codes = (key: keyof Omit<KeyboardInputBindings, "clutch">, fallback: readonly string[]) => {
     const raw = candidate[key];
     if (!Array.isArray(raw)) return fallback;
-    const first = raw.find((entry): entry is string => typeof entry === "string" && /^([A-Z][a-zA-Z0-9]+|Arrow(Up|Down|Left|Right))$/.test(entry));
+    const first = raw.find(
+      (entry): entry is string =>
+        typeof entry === "string" && /^([A-Z][a-zA-Z0-9]+|Arrow(Up|Down|Left|Right))$/.test(entry),
+    );
     return first ? [first] : fallback;
   };
-  const clutch = typeof candidate.clutch === "string" ? candidate.clutch : DEFAULT_KEYBOARD_BINDINGS.clutch;
+  const clutch =
+    typeof candidate.clutch === "string" ? candidate.clutch : DEFAULT_KEYBOARD_BINDINGS.clutch;
   return Object.freeze({
     throttle: Object.freeze(codes("throttle", DEFAULT_KEYBOARD_BINDINGS.throttle)),
     brake: Object.freeze(codes("brake", DEFAULT_KEYBOARD_BINDINGS.brake)),

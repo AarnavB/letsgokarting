@@ -141,11 +141,15 @@ function mockRuntime(sample: SimulationSnapshot = snapshot): DrivingRuntime {
 describe("kart and track selection", () => {
   it("renders the actual three kart registry entries and calls back with the chosen key", () => {
     const onSelect = vi.fn();
-    render(<KartSelectionScreen selected="rentalFourStroke" onSelect={onSelect} onDrive={vi.fn()} />);
+    render(
+      <KartSelectionScreen selected="rentalFourStroke" onSelect={onSelect} onDrive={vi.fn()} />,
+    );
     expect(screen.getByRole("heading", { name: "Rental 4-stroke" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2-stroke sprint kart" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "125cc shifter kart" })).toBeInTheDocument();
-    const shifterCard = screen.getByRole("heading", { name: "125cc shifter kart" }).closest("article");
+    const shifterCard = screen
+      .getByRole("heading", { name: "125cc shifter kart" })
+      .closest("article");
     if (!shifterCard) throw new Error("Shifter card missing.");
     fireEvent.click(within(shifterCard).getByRole("button", { name: "SELECT KART" }));
     expect(onSelect).toHaveBeenCalledWith("shifter125");
@@ -171,7 +175,9 @@ describe("kart garage specifications", () => {
     const kart = KART_CONFIGURATIONS.shifter125;
     expect(screen.getByRole("heading", { name: "125cc shifter kart" })).toBeInTheDocument();
     expect(screen.getByText(kart.chassis.massKg.toFixed(1) + " kg")).toBeInTheDocument();
-    expect(screen.getByText(kart.powertrain!.engine.maximumRpm.toLocaleString("en-US"))).toBeInTheDocument();
+    expect(
+      screen.getByText(kart.powertrain!.engine.maximumRpm.toLocaleString("en-US")),
+    ).toBeInTheDocument();
     expect(screen.getByText(/1: 2.75 · 2: 2.05/)).toBeInTheDocument();
     expect(screen.getByText("locked-live-axle")).toBeInTheDocument();
   });
@@ -191,7 +197,13 @@ describe("live driving HUD telemetry", () => {
   it("completely omits the gear indicator for single-speed karts", () => {
     const singleSpeedSnapshot: SimulationSnapshot = {
       ...snapshot,
-      powertrain: { ...engine, gear: 1, gearCount: 1, transmissionType: "single-speed", gearIndicatorVisible: false },
+      powertrain: {
+        ...engine,
+        gear: 1,
+        gearCount: 1,
+        transmissionType: "single-speed",
+        gearIndicatorVisible: false,
+      },
     };
     render(<DrivingHud runtime={mockRuntime(singleSpeedSnapshot)} kartId="rentalFourStroke" />);
     expect(screen.queryByText("GEAR")).not.toBeInTheDocument();
@@ -200,7 +212,8 @@ describe("live driving HUD telemetry", () => {
 
   it("shows all four wheel positions and explicit unavailable thermal and lap states", () => {
     render(<DrivingHud runtime={mockRuntime()} kartId="shifter125" />);
-    for (const corner of ["FL", "FR", "RL", "RR"]) expect(screen.getByText(corner)).toBeInTheDocument();
+    for (const corner of ["FL", "FR", "RL", "RR"])
+      expect(screen.getByText(corner)).toBeInTheDocument();
     expect(screen.getByText("THERMAL MODEL PENDING")).toBeInTheDocument();
     expect(screen.getByText("UNAVAILABLE — NO RACE SESSION")).toBeInTheDocument();
     expect(screen.getByText("310 N")).toBeInTheDocument();
@@ -221,9 +234,13 @@ describe("settings controls", () => {
     render(<SettingsScreen preferences={DEFAULT_DRIVING_PREFERENCES} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "CHASE" }));
     expect(onChange).toHaveBeenCalledWith({ cameraMode: "chase" });
-    fireEvent.change(screen.getByRole("slider", { name: "Camera field of view" }), { target: { value: "83" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Camera field of view" }), {
+      target: { value: "83" },
+    });
     expect(onChange).toHaveBeenCalledWith({ cameraFov: 83 });
-    fireEvent.change(screen.getByRole("slider", { name: "Gamepad steering deadzone" }), { target: { value: "0.2" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Gamepad steering deadzone" }), {
+      target: { value: "0.2" },
+    });
     expect(onChange).toHaveBeenCalledWith({ gamepadDeadzone: 0.2 });
   });
 

@@ -61,7 +61,8 @@ export class DrivingRuntime {
   static async create(options: DrivingRuntimeOptions = {}): Promise<DrivingRuntime> {
     const kartId = options.kartId ?? "rentalFourStroke";
     const kartDefinition = KART_CONFIGURATIONS[kartId];
-    const trackDefinition = options.trackDefinition ?? TRACK_CATALOGUE[options.trackId ?? "clubCircuit"];
+    const trackDefinition =
+      options.trackDefinition ?? TRACK_CATALOGUE[options.trackId ?? "clubCircuit"];
     const simulation = await createDeterministicSimulation({
       kartDefinition,
       trackDefinition,
@@ -128,8 +129,7 @@ export class DrivingRuntime {
     for (const subscriber of this.telemetrySubscribers) {
       if (
         force ||
-        snapshot.simulationTimeS - subscriber.lastPublishedAtS + 1e-9 >=
-          subscriber.intervalSeconds
+        snapshot.simulationTimeS - subscriber.lastPublishedAtS + 1e-9 >= subscriber.intervalSeconds
       ) {
         subscriber.lastPublishedAtS = snapshot.simulationTimeS;
         subscriber.listener(snapshot);

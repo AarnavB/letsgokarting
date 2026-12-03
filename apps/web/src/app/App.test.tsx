@@ -19,8 +19,18 @@ describe("React simulator application", () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Find your racing line." })).toBeInTheDocument();
     const navigation = screen.getByRole("navigation", { name: "Main navigation" });
-    for (const label of ["Drive", "Karts", "Tracks", "Garage", "Telemetry", "Results", "Settings"]) {
-      expect(within(navigation).getByRole("button", { name: new RegExp("^" + label, "i") })).toBeInTheDocument();
+    for (const label of [
+      "Drive",
+      "Karts",
+      "Tracks",
+      "Garage",
+      "Telemetry",
+      "Results",
+      "Settings",
+    ]) {
+      expect(
+        within(navigation).getByRole("button", { name: new RegExp("^" + label, "i") }),
+      ).toBeInTheDocument();
     }
   });
 
@@ -30,7 +40,9 @@ describe("React simulator application", () => {
     const card = screen.getByRole("heading", { name: "2-stroke sprint kart" }).closest("article");
     if (!card) throw new Error("Sprint kart selection card was not found.");
     fireEvent.click(within(card).getByRole("button", { name: "SELECT KART" }));
-    expect(screen.getByText("ACTIVE:", { exact: true }).parentElement).toHaveTextContent("2-stroke sprint kart");
+    expect(screen.getByText("ACTIVE:", { exact: true }).parentElement).toHaveTextContent(
+      "2-stroke sprint kart",
+    );
     expect(screen.getByLabelText("Runtime session viewport")).toHaveAttribute(
       "data-kart-id",
       "sprintTwoStroke",
@@ -43,7 +55,9 @@ describe("React simulator application", () => {
     const card = screen.getByRole("heading", { name: "Technical Circuit" }).closest("article");
     if (!card) throw new Error("Technical Circuit selection card was not found.");
     fireEvent.click(within(card).getByRole("button", { name: "SELECT TRACK" }));
-    expect(screen.getByText("ACTIVE:", { exact: true }).parentElement).toHaveTextContent("Technical Circuit");
+    expect(screen.getByText("ACTIVE:", { exact: true }).parentElement).toHaveTextContent(
+      "Technical Circuit",
+    );
     expect(screen.getByLabelText("Runtime session viewport")).toHaveAttribute(
       "data-track-id",
       "technicalCircuit",

@@ -39,12 +39,14 @@ describe("driving preferences persistence", () => {
   });
 
   it("clamps persisted numeric settings and ignores invalid key codes", () => {
-    const parsed = parseDrivingPreferences(JSON.stringify({
-      cameraMode: "third-person",
-      cameraFov: 140,
-      gamepadDeadzone: -1,
-      keyboardBindings: { throttle: ["not a code"], clutch: 42 },
-    }));
+    const parsed = parseDrivingPreferences(
+      JSON.stringify({
+        cameraMode: "third-person",
+        cameraFov: 140,
+        gamepadDeadzone: -1,
+        keyboardBindings: { throttle: ["not a code"], clutch: 42 },
+      }),
+    );
     expect(parsed.cameraMode).toBe("cockpit");
     expect(parsed.cameraFov).toBe(90);
     expect(parsed.gamepadDeadzone).toBe(0);

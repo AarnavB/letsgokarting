@@ -3,10 +3,7 @@ import * as THREE from "three";
 import { generateTrackGeometry } from "@letsgokarting/simulation";
 import type { KartConfigurationId, TrackCatalogueKey } from "@letsgokarting/simulation";
 import { DrivingRuntime } from "../integration/DrivingRuntime";
-import {
-  KeyboardGamepadInput,
-  type KeyboardInputBindings,
-} from "../input/driving-input";
+import { KeyboardGamepadInput, type KeyboardInputBindings } from "../input/driving-input";
 import { DrivingCameraController, type DrivingCameraMode } from "./camera/driver-camera";
 import { createKartRenderer, type KartRenderer } from "./vehicle/kart-renderer";
 import { TrackSceneRegistry } from "./track-renderer";
@@ -140,10 +137,7 @@ export function DrivingViewport({
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
         renderer.domElement.className = "driving-viewport-canvas";
-        renderer.domElement.setAttribute(
-          "aria-label",
-          "Real-time first-person kart driving view",
-        );
+        renderer.domElement.setAttribute("aria-label", "Real-time first-person kart driving view");
         host.appendChild(renderer.domElement);
 
         const groundGeometry = new THREE.PlaneGeometry(420, 420);
@@ -207,7 +201,9 @@ export function DrivingViewport({
           let snapshot = runtime.latestSnapshot;
           if (!pausedRef.current) {
             const gamepads =
-              typeof navigator.getGamepads === "function" ? Array.from(navigator.getGamepads()) : [];
+              typeof navigator.getGamepads === "function"
+                ? Array.from(navigator.getGamepads())
+                : [];
             const sample = input.sample(gamepads);
             if (input.consumeResetRequest()) runtime.reset();
             runtime.setInput(sample.command);
@@ -235,7 +231,11 @@ export function DrivingViewport({
   }, [kartId, trackId, onCameraModeChange, onRuntimeReady]);
 
   return (
-    <section className="viewport-panel driving-panel" aria-label="Simulator viewport panel" hidden={hidden}>
+    <section
+      className="viewport-panel driving-panel"
+      aria-label="Simulator viewport panel"
+      hidden={hidden}
+    >
       <div className="driving-viewport" ref={hostRef}>
         {rendererError ? (
           <div className="viewport-message" role="status">
@@ -249,7 +249,8 @@ export function DrivingViewport({
           </div>
         ) : null}
         <span className="viewport-corner viewport-corner-top" aria-hidden="true">
-          {kartId.toUpperCase()} <i>/</i> {trackId.toUpperCase()} <i>/</i> {cameraMode.toUpperCase()}
+          {kartId.toUpperCase()} <i>/</i> {trackId.toUpperCase()} <i>/</i>{" "}
+          {cameraMode.toUpperCase()}
         </span>
         <span className="viewport-corner viewport-corner-bottom" aria-hidden="true">
           {ready
