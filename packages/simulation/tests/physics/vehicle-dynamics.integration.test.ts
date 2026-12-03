@@ -86,11 +86,28 @@ describe("four-wheel Rapier integration", () => {
       );
     }
 
-    advanceTicks(simulation, 88);
+    const samples = [];
+    for (let tick = 3; tick <= 90; tick += 1) {
+      advanceTicks(simulation, 1);
+      const sample = simulation.getLatestSnapshot();
+      if ([3, 5, 10, 20, 40, 60, 90].includes(tick)) {
+        samples.push({
+          tick,
+          chassisPosition: sample?.chassisPose.position,
+          linearVelocity: sample?.linearVelocityWorldMps,
+          angularVelocity: sample?.angularVelocityWorldRadPerS,
+          acceleration: sample?.accelerationWorldMps2,
+          wheels: sample?.wheelDynamics,
+        });
+      }
+    }
     const settled = simulation.getLatestSnapshot();
-    expect(
-      Object.values(settled?.wheelDynamics ?? {}).every((wheel) => wheel.inContact),
-    ).toBe(true);
+    const finalContacts = Object.values(settled?.wheelDynamics ?? {}).every(
+      (wheel) => wheel.inContact,
+    );
+    if (!finalContacts) {
+      throw new Error(`Wheel dynamics progression: ${JSON.stringify(samples)}`);
+    }
     expect(
       Object.values(settled?.wheelDynamics ?? {}).every((wheel) => wheel.normalLoadN > 0),
     ).toBe(true);
