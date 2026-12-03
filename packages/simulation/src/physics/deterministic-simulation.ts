@@ -456,7 +456,7 @@ export class DeterministicSimulation implements SimulationPort {
     radiusM: number,
   ): { readonly point: Vec3; readonly normal: Vec3 } | null {
     const ray = new RAPIER.Ray(hubPositionWorldM, downDirectionWorld);
-    const hit = world.castRayAndGetNormal(
+    const hit = world.castRay(
       ray,
       radiusM + CONTACT_RAY_EPSILON_M,
       true,
@@ -468,21 +468,18 @@ export class DeterministicSimulation implements SimulationPort {
     );
     if (hit === null) return null;
 
-    const hitNormal = hit.normal;
-    if (
-      !Number.isFinite(hitNormal.x) ||
-      !Number.isFinite(hitNormal.y) ||
-      !Number.isFinite(hitNormal.z) ||
-      Math.hypot(hitNormal.x, hitNormal.y, hitNormal.z) <= 1e-12
-    ) {
-      throw new Error(
-        `Rapier returned an invalid wheel contact normal (collider ${hit.collider.handle}).`,
-      );
-    }
+    // The broad-phase query selects the first permitted collider. Query that exact shape for its
+    // surface normal so the contact result always comes from the collider that was actually hit.
+    const intersection = hit.collider.castRayAndGetNormal(
+      ray,
+      radiusM + CONTACT_RAY_EPSILON_M,
+      true,
+    );
+    if (intersection === null) return null;
 
     return {
-      point: freezeVec3(ray.pointAt(hit.timeOfImpact)),
-      normal: normalizeVec3(hitNormal),
+      point: freezeVec3(ray.pointAt(intersection.timeOfImpact)),
+      normal: normalizeVec3(intersection.normal),
     };
   }
 
