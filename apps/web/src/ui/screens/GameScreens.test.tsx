@@ -131,7 +131,7 @@ const snapshot: SimulationSnapshot = {
 function mockRuntime(sample: SimulationSnapshot = snapshot): DrivingRuntime {
   return {
     latestSnapshot: sample,
-    subscribeTelemetry(listener) {
+    subscribeTelemetry(listener: (nextSnapshot: SimulationSnapshot) => void) {
       listener(sample);
       return () => undefined;
     },
