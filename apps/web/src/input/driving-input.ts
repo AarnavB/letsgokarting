@@ -34,8 +34,8 @@ export interface DrivingInputSample {
 
 /** Browser-layer adapter; it creates InputCommand values but knows nothing about physics state. */
 export class KeyboardGamepadInput {
-  private readonly bindings: KeyboardInputBindings;
-  private readonly deadzone: number;
+  private bindings: KeyboardInputBindings;
+  private deadzone: number;
   private readonly pressedCodes = new Set<string>();
   private target: Window | null = null;
   private resetRequested = false;
@@ -64,11 +64,22 @@ export class KeyboardGamepadInput {
   };
 
   constructor(options: DrivingInputOptions = {}) {
-    this.bindings = Object.freeze({
-      ...DEFAULT_KEYBOARD_BINDINGS,
-      ...options.bindings,
-    });
-    this.deadzone = Math.min(0.45, Math.max(0, options.gamepadDeadzone ?? 0.12));
+    this.bindings = DEFAULT_KEYBOARD_BINDINGS;
+    this.deadzone = 0.12;
+    this.configure(options);
+  }
+
+  /** Apply persisted settings without recreating browser event listeners. */
+  configure(options: DrivingInputOptions): void {
+    if (options.bindings) {
+      this.bindings = Object.freeze({
+        ...DEFAULT_KEYBOARD_BINDINGS,
+        ...options.bindings,
+      });
+    }
+    if (options.gamepadDeadzone !== undefined) {
+      this.deadzone = Math.min(0.45, Math.max(0, options.gamepadDeadzone));
+    }
   }
 
   attach(target: Window): void {
