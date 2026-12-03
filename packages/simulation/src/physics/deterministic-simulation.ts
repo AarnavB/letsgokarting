@@ -1,19 +1,52 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { FixedStepCoordinator, type FrameAdvanceResult } from "../clock";
-import type { InputCommand, SimulationSnapshot } from "../contracts";
+import type {
+  InputCommand,
+  KartDefinition,
+  Quaternion,
+  SimulationSnapshot,
+  Vec3,
+  WheelCorner,
+  WheelDynamicsSnapshot,
+  WheelRenderPose,
+  WheelSet,
+} from "../contracts";
+import {
+  addVec3,
+  calculateAckermannSteering,
+  calculateFialaTyreForces,
+  calculateWheelKinematics,
+  calculateWheelNormalLoads,
+  chassisDownDirectionWorld,
+  dotVec3,
+  multiplyQuaternions,
+  normalizeVec3,
+  rotateVec3ByQuaternion,
+  scaleVec3,
+  transformPoint,
+  wheelSteeringRotation,
+  DEFAULT_KART_DEFINITION,
+} from "../vehicle";
 import { DEFAULT_FIXED_TIMESTEP_SECONDS, SIMULATION_PROTOCOL_VERSION } from "../protocol";
 import type { SimulationPort } from "../protocol";
-import type { Quaternion, Vec3 } from "../contracts";
 import { initializeRapier } from "./rapier-runtime";
 
 export const SIMULATION_FIXED_TIMESTEP_SECONDS = DEFAULT_FIXED_TIMESTEP_SECONDS;
 export const SIMULATION_GRAVITY: Vec3 = Object.freeze({ x: 0, y: -9.81, z: 0 });
 
 const GROUND_HALF_EXTENTS = Object.freeze({ x: 50, y: 0.5, z: 50 });
-const CHASSIS_HALF_EXTENTS = Object.freeze({ x: 0.8, y: 0.25, z: 0.5 });
-const CHASSIS_START_POSITION = Object.freeze({ x: 0, y: 2, z: 0 });
-const CHASSIS_DENSITY_KG_PER_M3 = 250;
-
+const IDENTITY_QUATERNION: Quaternion = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
+const CONTACT_RAY_EPSILON_M = 1e-4;
+const WHEEL_CORNERS: readonly WheelCorner[] = [
+  "front-left",
+  "front-right",
+  "rear-left",
+  "rear-right",
+];
+// Collision groups encode membership=1 and filter=0. Wheel rays still query the collider, but the
+// chassis box cannot create a second physical ground-support reaction alongside the tyre forces.
+const CHASSIS_QUERY_ONLY_GROUPS = 0x00010000;
+const SIMULATION_CONSTRUCTION_TOKEN = Symbol("DeterministicSimulation construction token");
 const NEUTRAL_INPUT: InputCommand = Object.freeze({
   steering: 0,
   throttle: 0,
@@ -21,21 +54,22 @@ const NEUTRAL_INPUT: InputCommand = Object.freeze({
 });
 
 export interface DeterministicSimulationOptions {
-  /** Maximum wall-clock delta accepted from one rendered frame. Excess is reported as clamped. */
   readonly maxFrameDeltaSeconds?: number;
-  /** Maximum number of Rapier steps performed by one advanceFrame call. Backlog is retained. */
   readonly maxStepsPerFrame?: number;
+  readonly kartDefinition?: KartDefinition;
+  /** Initial world velocity for controlled integration scenarios; defaults to rest. */
+  readonly initialLinearVelocityWorldMps?: Vec3;
 }
 
 export interface SimulationDiagnostics {
   readonly isDisposed: boolean;
-  /** Canonical coordinator timestep (JavaScript number, exactly 1 / 120). */
   readonly fixedTimestepSeconds: number;
-  /** Rapier WASM timestep readback; its internal f32 storage rounds 1 / 120 slightly. */
   readonly rapierTimestepSeconds: number | null;
   readonly gravity: Vec3;
   readonly rigidBodyCount: number;
   readonly colliderCount: number;
+  readonly wheelCount: number;
+  readonly contactingWheelCount: number;
   readonly tick: number;
   readonly simulationTimeS: number;
   readonly accumulatorSeconds: number;
@@ -51,55 +85,155 @@ export interface SimulationFrameResult extends FrameAdvanceResult {
 type RapierWorld = InstanceType<typeof RAPIER.World>;
 type RapierRigidBody = ReturnType<RapierWorld["createRigidBody"]>;
 
+interface MutableWheelState {
+  angularVelocityRadPerS: number;
+  spinAngleRad: number;
+}
+
+interface WheelTickData {
+  readonly kinematics: ReturnType<typeof calculateWheelKinematics>;
+  readonly inContact: boolean;
+  readonly contactPointWorldM: Vec3 | null;
+  readonly contactNormalWorld: Vec3 | null;
+  readonly normalLoadN: number;
+  readonly steerAngleRad: number;
+  readonly longitudinalForceN: number;
+  readonly lateralForceN: number;
+}
+
 function freezeVec3(value: Vec3): Vec3 {
   return Object.freeze({ x: value.x, y: value.y, z: value.z });
 }
 
 function freezeQuaternion(value: Quaternion): Quaternion {
+  return Object.freeze({ x: value.x, y: value.y, z: value.z, w: value.w });
+}
+
+function freezeWheelSet<T>(value: Record<WheelCorner, T>): WheelSet<T> {
   return Object.freeze({
-    x: value.x,
-    y: value.y,
-    z: value.z,
-    w: value.w,
+    "front-left": value["front-left"],
+    "front-right": value["front-right"],
+    "rear-left": value["rear-left"],
+    "rear-right": value["rear-right"],
   });
 }
 
 function normalizeInput(command: InputCommand): InputCommand {
-  const finite = (name: string, value: number): number => {
-    if (!Number.isFinite(value)) {
-      throw new RangeError(`Input ${name} must be a finite number.`);
-    }
-    return value;
-  };
-
-  const steering = finite("steering", command.steering);
-  const throttle = finite("throttle", command.throttle);
-  const brake = finite("brake", command.brake);
-
+  if (![command.steering, command.throttle, command.brake].every(Number.isFinite)) {
+    throw new RangeError("Input values must be finite.");
+  }
   return Object.freeze({
-    steering: Math.max(-1, Math.min(1, steering)),
-    throttle: Math.max(0, Math.min(1, throttle)),
-    brake: Math.max(0, Math.min(1, brake)),
+    steering: Math.max(-1, Math.min(1, command.steering)),
+    throttle: Math.max(0, Math.min(1, command.throttle)),
+    brake: Math.max(0, Math.min(1, command.brake)),
   });
 }
 
-/**
- * Single-threaded Rapier simulation foundation.
- *
- * Rapier bodies and the World remain private. Callers can submit normalized input and read frozen
- * snapshots, but cannot mutate authoritative physics state through this API.
- */
-const SIMULATION_CONSTRUCTION_TOKEN = Symbol("DeterministicSimulation construction token");
+function validateKart(kart: KartDefinition): void {
+  const dimensions = kart.chassis.dimensions;
+  const positiveValues = [
+    kart.chassis.massKg,
+    dimensions.lengthM,
+    dimensions.widthM,
+    dimensions.heightM,
+    kart.steering.wheelbaseM,
+    kart.steering.frontTrackM,
+  ];
+  if (positiveValues.some((value) => !Number.isFinite(value) || value <= 0)) {
+    throw new RangeError("Kart mass, dimensions, wheelbase and front track must be positive.");
+  }
+  const com = kart.chassis.centerOfMassLocalM;
+  if (![com.x, com.y, com.z].every(Number.isFinite)) {
+    throw new RangeError("Kart center of mass must be finite.");
+  }
+  if (
+    !Number.isFinite(kart.steering.maxRoadWheelAngleRad) ||
+    kart.steering.maxRoadWheelAngleRad <= 0 ||
+    !Number.isFinite(kart.steering.ackermannFactor) ||
+    kart.steering.ackermannFactor < 0 ||
+    kart.steering.ackermannFactor > 1
+  ) {
+    throw new RangeError("Kart steering limits and Ackermann factor are invalid.");
+  }
 
+  for (const corner of WHEEL_CORNERS) {
+    const wheel = kart.wheels[corner];
+    if (wheel.corner !== corner) {
+      throw new RangeError("WheelSet keys must match each WheelDefinition corner.");
+    }
+    const hub = wheel.hubPositionLocalM;
+    if (![hub.x, hub.y, hub.z].every(Number.isFinite)) {
+      throw new RangeError("Wheel hub positions must be finite.");
+    }
+    const tyre = wheel.tyre;
+    const tyrePositiveValues = [
+      tyre.radiusM,
+      tyre.widthM,
+      tyre.massKg,
+      tyre.rotationalInertiaKgM2,
+      tyre.longitudinalStiffnessN,
+      tyre.corneringStiffnessNPerRad,
+    ];
+    if (tyrePositiveValues.some((value) => !Number.isFinite(value) || value <= 0)) {
+      throw new RangeError("Tyre dimensions, mass, inertia and stiffness must be positive.");
+    }
+    if (
+      !Number.isFinite(tyre.peakFrictionCoefficient) ||
+      tyre.peakFrictionCoefficient < 0 ||
+      !Number.isFinite(tyre.rollingResistanceCoefficient) ||
+      tyre.rollingResistanceCoefficient < 0
+    ) {
+      throw new RangeError("Tyre friction and rolling resistance coefficients are invalid.");
+    }
+  }
+
+  const frontWheelbase =
+    (kart.wheels["rear-left"].hubPositionLocalM.z +
+      kart.wheels["rear-right"].hubPositionLocalM.z -
+      kart.wheels["front-left"].hubPositionLocalM.z -
+      kart.wheels["front-right"].hubPositionLocalM.z) /
+    2;
+  if (frontWheelbase <= 1e-4 || Math.abs(frontWheelbase - kart.steering.wheelbaseM) > 0.25) {
+    throw new RangeError("Steering wheelbase must agree with the configured wheel hub geometry.");
+  }
+  const frontTrack = Math.abs(
+    kart.wheels["front-right"].hubPositionLocalM.x -
+      kart.wheels["front-left"].hubPositionLocalM.x,
+  );
+  if (Math.abs(frontTrack - kart.steering.frontTrackM) > 0.25) {
+    throw new RangeError("Steering front track must agree with the configured wheel hubs.");
+  }
+  if (
+    kart.brakes !== undefined &&
+    (!Number.isFinite(kart.brakes.maximumWheelTorqueNm) ||
+      kart.brakes.maximumWheelTorqueNm < 0)
+  ) {
+    throw new RangeError("Maximum per-wheel brake torque cannot be negative.");
+  }
+}
+
+/**
+ * Four-wheel rigid-chassis simulation. The chassis is the only dynamic Rapier body; every wheel has
+ * an independent ray contact, kinematics, tyre force, angular speed and spin state.
+ */
 export class DeterministicSimulation implements SimulationPort {
   readonly protocolVersion = SIMULATION_PROTOCOL_VERSION;
 
   private readonly clock: FixedStepCoordinator;
+  private readonly kart: KartDefinition;
+  private readonly initialLinearVelocityWorldMps: Vec3;
   private world: RapierWorld | null = null;
   private chassis: RapierRigidBody | null = null;
   private tick = 0;
   private pendingInput: InputCommand = NEUTRAL_INPUT;
   private latchedInput: InputCommand = NEUTRAL_INPUT;
+  private readonly wheelStates: Record<WheelCorner, MutableWheelState> = {
+    "front-left": { angularVelocityRadPerS: 0, spinAngleRad: 0 },
+    "front-right": { angularVelocityRadPerS: 0, spinAngleRad: 0 },
+    "rear-left": { angularVelocityRadPerS: 0, spinAngleRad: 0 },
+    "rear-right": { angularVelocityRadPerS: 0, spinAngleRad: 0 },
+  };
+  private lastAccelerationWorldMps2: Vec3 = Object.freeze({ x: 0, y: 0, z: 0 });
   private latestSnapshot: SimulationSnapshot | null = null;
   private readonly listeners = new Set<(snapshot: SimulationSnapshot) => void>();
   private disposed = false;
@@ -107,11 +241,19 @@ export class DeterministicSimulation implements SimulationPort {
 
   private constructor(
     options: DeterministicSimulationOptions,
-    constructionToken: typeof SIMULATION_CONSTRUCTION_TOKEN,
+    token: typeof SIMULATION_CONSTRUCTION_TOKEN,
   ) {
-    if (constructionToken !== SIMULATION_CONSTRUCTION_TOKEN) {
+    if (token !== SIMULATION_CONSTRUCTION_TOKEN) {
       throw new Error("DeterministicSimulation must be created through its asynchronous factory.");
     }
+
+    this.kart = options.kartDefinition ?? DEFAULT_KART_DEFINITION;
+    validateKart(this.kart);
+    const initialVelocity = options.initialLinearVelocityWorldMps ?? { x: 0, y: 0, z: 0 };
+    if (![initialVelocity.x, initialVelocity.y, initialVelocity.z].every(Number.isFinite)) {
+      throw new RangeError("Initial chassis velocity must be finite.");
+    }
+    this.initialLinearVelocityWorldMps = freezeVec3(initialVelocity);
 
     this.clock = new FixedStepCoordinator({
       fixedStepSeconds: SIMULATION_FIXED_TIMESTEP_SECONDS,
@@ -124,7 +266,7 @@ export class DeterministicSimulation implements SimulationPort {
     });
 
     this.createWorld();
-    this.latestSnapshot = this.captureSnapshot(freezeVec3({ x: 0, y: 0, z: 0 }));
+    this.latestSnapshot = this.captureInitialSnapshot();
   }
 
   static async create(
@@ -140,17 +282,12 @@ export class DeterministicSimulation implements SimulationPort {
 
   setInput(command: InputCommand): void {
     this.ensureActive();
-    // Queue a defensive immutable copy. It becomes active only when the next physics tick begins.
     this.pendingInput = normalizeInput(command);
   }
 
   advanceFrame(frameDeltaSeconds: number): SimulationFrameResult {
     this.ensureActive();
-
-    const frameResult = this.clock.advanceFrame(frameDeltaSeconds, () => {
-      this.stepFixed();
-    });
-
+    const frameResult = this.clock.advanceFrame(frameDeltaSeconds, () => this.stepFixed());
     return Object.freeze({
       ...frameResult,
       tick: this.tick,
@@ -165,10 +302,7 @@ export class DeterministicSimulation implements SimulationPort {
   subscribe(listener: (snapshot: SimulationSnapshot) => void): () => void {
     this.ensureActive();
     this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => this.listeners.delete(listener);
   }
 
   reset(): void {
@@ -178,8 +312,9 @@ export class DeterministicSimulation implements SimulationPort {
     this.tick = 0;
     this.pendingInput = NEUTRAL_INPUT;
     this.latchedInput = NEUTRAL_INPUT;
+    this.lastAccelerationWorldMps2 = Object.freeze({ x: 0, y: 0, z: 0 });
     this.createWorld();
-    this.latestSnapshot = this.captureSnapshot(freezeVec3({ x: 0, y: 0, z: 0 }));
+    this.latestSnapshot = this.captureInitialSnapshot();
     this.publishSnapshot(this.latestSnapshot);
   }
 
@@ -192,6 +327,8 @@ export class DeterministicSimulation implements SimulationPort {
         gravity: SIMULATION_GRAVITY,
         rigidBodyCount: 0,
         colliderCount: 0,
+        wheelCount: 4,
+        contactingWheelCount: 0,
         tick: this.tick,
         simulationTimeS: this.tick * SIMULATION_FIXED_TIMESTEP_SECONDS,
         accumulatorSeconds: 0,
@@ -200,6 +337,11 @@ export class DeterministicSimulation implements SimulationPort {
       });
     }
 
+    const wheelData = this.latestSnapshot?.wheelDynamics;
+    const contactingWheelCount = wheelData
+      ? WHEEL_CORNERS.filter((corner) => wheelData[corner].inContact).length
+      : 0;
+
     return Object.freeze({
       isDisposed: false,
       fixedTimestepSeconds: SIMULATION_FIXED_TIMESTEP_SECONDS,
@@ -207,6 +349,8 @@ export class DeterministicSimulation implements SimulationPort {
       gravity: freezeVec3(this.world.gravity),
       rigidBodyCount: 2,
       colliderCount: 2,
+      wheelCount: 4,
+      contactingWheelCount,
       tick: this.tick,
       simulationTimeS: this.tick * SIMULATION_FIXED_TIMESTEP_SECONDS,
       accumulatorSeconds: this.clock.accumulatorSeconds,
@@ -216,19 +360,27 @@ export class DeterministicSimulation implements SimulationPort {
   }
 
   dispose(): void {
-    if (this.disposed) {
-      return;
-    }
-
+    if (this.disposed) return;
     this.disposed = true;
     this.destroyWorld();
     this.listeners.clear();
     this.latestSnapshot = null;
   }
 
+  private initialChassisPosition(): Vec3 {
+    const lowestConfiguredHub = WHEEL_CORNERS.reduce((minimum, corner) => {
+      const wheel = this.kart.wheels[corner];
+      return Math.min(minimum, wheel.hubPositionLocalM.y);
+    }, Number.POSITIVE_INFINITY);
+    const largestRadius = WHEEL_CORNERS.reduce(
+      (maximum, corner) => Math.max(maximum, this.kart.wheels[corner].tyre.radiusM),
+      0,
+    );
+    return { x: 0, y: largestRadius - lowestConfiguredHub + 0.35, z: 0 };
+  }
+
   private createWorld(): void {
     const world = new RAPIER.World({ ...SIMULATION_GRAVITY });
-
     try {
       world.timestep = SIMULATION_FIXED_TIMESTEP_SECONDS;
 
@@ -242,24 +394,48 @@ export class DeterministicSimulation implements SimulationPort {
         .setFriction(1);
       world.createCollider(groundCollider, groundBody);
 
+      const dimensions = this.kart.chassis.dimensions;
+      const mass = this.kart.chassis.massKg;
+      const length = dimensions.lengthM;
+      const width = dimensions.widthM;
+      const height = dimensions.heightM;
+      const inertia = {
+        x: (mass * (height * height + length * length)) / 12,
+        y: (mass * (width * width + length * length)) / 12,
+        z: (mass * (width * width + height * height)) / 12,
+      };
+      const initialPosition = this.initialChassisPosition();
       const chassisBody = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setTranslation(
-          CHASSIS_START_POSITION.x,
-          CHASSIS_START_POSITION.y,
-          CHASSIS_START_POSITION.z,
+          initialPosition.x,
+          initialPosition.y,
+          initialPosition.z,
         ),
       );
       const chassisCollider = RAPIER.ColliderDesc.cuboid(
-        CHASSIS_HALF_EXTENTS.x,
-        CHASSIS_HALF_EXTENTS.y,
-        CHASSIS_HALF_EXTENTS.z,
+        dimensions.widthM / 2,
+        dimensions.heightM / 2,
+        dimensions.lengthM / 2,
       )
-        .setDensity(CHASSIS_DENSITY_KG_PER_M3)
+        .setMassProperties(
+          mass,
+          this.kart.chassis.centerOfMassLocalM,
+          inertia,
+          IDENTITY_QUATERNION,
+        )
+        .setCollisionGroups(CHASSIS_QUERY_ONLY_GROUPS)
         .setFriction(0.8);
       world.createCollider(chassisCollider, chassisBody);
 
+      chassisBody.setLinvel(this.initialLinearVelocityWorldMps, true);
       this.world = world;
       this.chassis = chassisBody;
+
+      for (const corner of WHEEL_CORNERS) {
+        this.wheelStates[corner].angularVelocityRadPerS =
+          -this.initialLinearVelocityWorldMps.z / this.kart.wheels[corner].tyre.radiusM;
+        this.wheelStates[corner].spinAngleRad = 0;
+      }
     } catch (error) {
       world.free();
       throw error;
@@ -272,6 +448,30 @@ export class DeterministicSimulation implements SimulationPort {
     this.chassis = null;
   }
 
+  private queryWheelContact(
+    world: RapierWorld,
+    chassis: RapierRigidBody,
+    hubPositionWorldM: Vec3,
+    downDirectionWorld: Vec3,
+    radiusM: number,
+  ): { readonly point: Vec3; readonly normal: Vec3 } | null {
+    const ray = new RAPIER.Ray(hubPositionWorldM, downDirectionWorld);
+    const hit = world.castRayAndGetNormal(
+      ray,
+      radiusM + CONTACT_RAY_EPSILON_M,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      chassis,
+    );
+    if (hit === null) return null;
+    return {
+      point: freezeVec3(ray.pointAt(hit.timeOfImpact)),
+      normal: normalizeVec3(hit.normal),
+    };
+  }
+
   private stepFixed(): void {
     const world = this.world;
     const chassis = this.chassis;
@@ -279,46 +479,290 @@ export class DeterministicSimulation implements SimulationPort {
       throw new Error("The Rapier world is not available.");
     }
 
-    // Input is latched before every fixed step, never from a renderer callback during a step.
     this.latchedInput = this.pendingInput;
+    const chassisPosition = chassis.translation();
+    const chassisRotation = chassis.rotation();
+    const linearVelocity = chassis.linvel();
+    const angularVelocity = chassis.angvel();
+    const down = chassisDownDirectionWorld(chassisRotation);
+    const steering = calculateAckermannSteering(this.latchedInput.steering, this.kart.steering);
+    const steeringByCorner: Record<WheelCorner, number> = {
+      "front-left": this.kart.wheels["front-left"].steerable
+        ? steering.frontLeftAngleRad
+        : 0,
+      "front-right": this.kart.wheels["front-right"].steerable
+        ? steering.frontRightAngleRad
+        : 0,
+      "rear-left": 0,
+      "rear-right": 0,
+    };
 
-    const beforeVelocity = chassis.linvel();
+    const contacts: Record<WheelCorner, boolean> = {
+      "front-left": false,
+      "front-right": false,
+      "rear-left": false,
+      "rear-right": false,
+    };
+    const contactPoints: Record<WheelCorner, Vec3 | null> = {
+      "front-left": null,
+      "front-right": null,
+      "rear-left": null,
+      "rear-right": null,
+    };
+    const contactNormals: Record<WheelCorner, Vec3 | null> = {
+      "front-left": null,
+      "front-right": null,
+      "rear-left": null,
+      "rear-right": null,
+    };
+    const kinematics: Record<WheelCorner, ReturnType<typeof calculateWheelKinematics> | null> = {
+      "front-left": null,
+      "front-right": null,
+      "rear-left": null,
+      "rear-right": null,
+    };
+
+    for (const corner of WHEEL_CORNERS) {
+      const definition = this.kart.wheels[corner];
+      const hub = transformPoint(chassisPosition, chassisRotation, definition.hubPositionLocalM);
+      const contact = this.queryWheelContact(world, chassis, hub, down, definition.tyre.radiusM);
+      contacts[corner] = contact !== null;
+      contactPoints[corner] = contact?.point ?? null;
+      contactNormals[corner] = contact?.normal ?? null;
+      kinematics[corner] = calculateWheelKinematics({
+        chassisPositionWorldM: chassisPosition,
+        chassisRotationWorld: chassisRotation,
+        chassisLinearVelocityWorldMps: linearVelocity,
+        chassisAngularVelocityWorldRadPerS: angularVelocity,
+        hubPositionLocalM: definition.hubPositionLocalM,
+        steerAngleRad: steeringByCorner[corner],
+        tyreRadiusM: definition.tyre.radiusM,
+        wheelAngularVelocityRadPerS: this.wheelStates[corner].angularVelocityRadPerS,
+        contactNormalWorld: contact?.normal,
+      });
+    }
+
+    const chassisForward = rotateVec3ByQuaternion(chassisRotation, { x: 0, y: 0, z: -1 });
+    const chassisRight = rotateVec3ByQuaternion(chassisRotation, { x: 1, y: 0, z: 0 });
+    const longitudinalAcceleration = dotVec3(this.lastAccelerationWorldMps2, chassisForward);
+    const lateralAcceleration = dotVec3(this.lastAccelerationWorldMps2, chassisRight);
+    const normalLoads = calculateWheelNormalLoads({
+      kart: this.kart,
+      inContact: contacts,
+      longitudinalAccelerationMps2: longitudinalAcceleration,
+      lateralAccelerationMps2: lateralAcceleration,
+    });
+
+    chassis.resetForces(true);
+    chassis.resetTorques(true);
+    const wheelTickData = {} as Record<WheelCorner, WheelTickData>;
+    const maximumBrakeTorque = this.kart.brakes?.maximumWheelTorqueNm ?? 0;
+    const dt = SIMULATION_FIXED_TIMESTEP_SECONDS;
+
+    for (const corner of WHEEL_CORNERS) {
+      const definition = this.kart.wheels[corner];
+      const tyre = definition.tyre;
+      const wheelKinematics = kinematics[corner];
+      if (wheelKinematics === null) {
+        throw new Error("Wheel kinematics were not calculated.");
+      }
+
+      const inContact = contacts[corner];
+      const normalLoadN = inContact ? normalLoads[corner] : 0;
+      const tyreForces = calculateFialaTyreForces({
+        slipRatio: wheelKinematics.longitudinalSlipRatio,
+        slipAngleRad: wheelKinematics.slipAngleRad,
+        longitudinalVelocityMps: wheelKinematics.longitudinalVelocityMps,
+        normalLoadN,
+        peakFrictionCoefficient: tyre.peakFrictionCoefficient,
+        longitudinalStiffnessN: tyre.longitudinalStiffnessN,
+        corneringStiffnessNPerRad: tyre.corneringStiffnessNPerRad,
+        rollingResistanceCoefficient: tyre.rollingResistanceCoefficient,
+      });
+
+      if (inContact && normalLoadN > 0) {
+        const normal = contactNormals[corner];
+        const point = contactPoints[corner];
+        if (normal === null || point === null) {
+          throw new Error("A contacting wheel must have a contact point and normal.");
+        }
+        const forceWorld = addVec3(
+          addVec3(
+            scaleVec3(wheelKinematics.forwardWorld, tyreForces.longitudinalForceN),
+            scaleVec3(wheelKinematics.rightWorld, tyreForces.lateralForceN),
+          ),
+          scaleVec3(normal, normalLoadN),
+        );
+        // Actual world contact points preserve individual tyre moment arms on the chassis.
+        chassis.addForceAtPoint(forceWorld, point, true);
+      }
+
+      const wheelState = this.wheelStates[corner];
+      const rollingDirection =
+        Math.abs(wheelState.angularVelocityRadPerS) > 1e-4
+          ? Math.sign(wheelState.angularVelocityRadPerS)
+          : Math.sign(wheelKinematics.longitudinalVelocityMps);
+      const brakeTorque = maximumBrakeTorque * this.latchedInput.brake * rollingDirection;
+      const tyreReactionTorque = -tyreForces.longitudinalForceN * tyre.radiusM;
+      const angularAcceleration =
+        (tyreReactionTorque - brakeTorque) / tyre.rotationalInertiaKgM2;
+      let nextAngularVelocity = wheelState.angularVelocityRadPerS + angularAcceleration * dt;
+      if (
+        this.latchedInput.brake > 0 &&
+        rollingDirection !== 0 &&
+        nextAngularVelocity * rollingDirection < 0
+      ) {
+        nextAngularVelocity = 0;
+      }
+      wheelState.angularVelocityRadPerS = nextAngularVelocity;
+      wheelState.spinAngleRad += nextAngularVelocity * dt;
+      wheelState.spinAngleRad =
+        ((wheelState.spinAngleRad + Math.PI) % (2 * Math.PI) + 2 * Math.PI) %
+          (2 * Math.PI) -
+        Math.PI;
+
+      wheelTickData[corner] = Object.freeze({
+        kinematics: wheelKinematics,
+        inContact,
+        contactPointWorldM: contactPoints[corner],
+        contactNormalWorld: contactNormals[corner],
+        normalLoadN,
+        steerAngleRad: steeringByCorner[corner],
+        longitudinalForceN: tyreForces.longitudinalForceN,
+        lateralForceN: tyreForces.lateralForceN,
+      });
+    }
+
+    const beforeVelocity = linearVelocity;
     world.step();
     const afterVelocity = chassis.linvel();
-
-    const acceleration = freezeVec3({
-      x: (afterVelocity.x - beforeVelocity.x) / SIMULATION_FIXED_TIMESTEP_SECONDS,
-      y: (afterVelocity.y - beforeVelocity.y) / SIMULATION_FIXED_TIMESTEP_SECONDS,
-      z: (afterVelocity.z - beforeVelocity.z) / SIMULATION_FIXED_TIMESTEP_SECONDS,
+    this.lastAccelerationWorldMps2 = freezeVec3({
+      x: (afterVelocity.x - beforeVelocity.x) / dt,
+      y: (afterVelocity.y - beforeVelocity.y) / dt,
+      z: (afterVelocity.z - beforeVelocity.z) / dt,
     });
 
     this.tick += 1;
-    this.latestSnapshot = this.captureSnapshot(acceleration);
+    this.latestSnapshot = this.captureSnapshot(this.lastAccelerationWorldMps2, wheelTickData);
     this.publishSnapshot(this.latestSnapshot);
   }
 
-  private captureSnapshot(accelerationWorldMps2: Vec3): SimulationSnapshot {
+  private captureInitialSnapshot(): SimulationSnapshot {
+    return this.captureSnapshot(
+      freezeVec3({ x: 0, y: 0, z: 0 }),
+      null,
+    );
+  }
+
+  private captureSnapshot(
+    accelerationWorldMps2: Vec3,
+    wheelData: Record<WheelCorner, WheelTickData> | null,
+  ): SimulationSnapshot {
     const chassis = this.chassis;
     if (chassis === null) {
       throw new Error("The chassis rigid body is not available.");
     }
 
-    const translation = chassis.translation();
-    const rotation = chassis.rotation();
+    const chassisPosition = chassis.translation();
+    const chassisRotation = chassis.rotation();
     const linearVelocity = chassis.linvel();
     const angularVelocity = chassis.angvel();
+    const steering = calculateAckermannSteering(this.latchedInput.steering, this.kart.steering);
+    const steeringByCorner: Record<WheelCorner, number> = {
+      "front-left": this.kart.wheels["front-left"].steerable ? steering.frontLeftAngleRad : 0,
+      "front-right": this.kart.wheels["front-right"].steerable ? steering.frontRightAngleRad : 0,
+      "rear-left": 0,
+      "rear-right": 0,
+    };
+
+    const renderPoses = {} as Record<WheelCorner, WheelRenderPose>;
+    const wheelDynamics = {} as Record<WheelCorner, WheelDynamicsSnapshot>;
+
+    for (const corner of WHEEL_CORNERS) {
+      const definition = this.kart.wheels[corner];
+      const state = this.wheelStates[corner];
+      const hubPositionWorldM = transformPoint(
+        chassisPosition,
+        chassisRotation,
+        definition.hubPositionLocalM,
+      );
+      const renderRotation = multiplyQuaternions(
+        chassisRotation,
+        wheelSteeringRotation(steeringByCorner[corner]),
+      );
+      renderPoses[corner] = Object.freeze({
+        pose: Object.freeze({
+          position: freezeVec3(hubPositionWorldM),
+          rotation: freezeQuaternion(renderRotation),
+        }),
+        spinAngleRad: state.spinAngleRad,
+      });
+
+      if (wheelData === null) {
+        const initialKinematics = calculateWheelKinematics({
+          chassisPositionWorldM: chassisPosition,
+          chassisRotationWorld: chassisRotation,
+          chassisLinearVelocityWorldMps: linearVelocity,
+          chassisAngularVelocityWorldRadPerS: angularVelocity,
+          hubPositionLocalM: definition.hubPositionLocalM,
+          steerAngleRad: steeringByCorner[corner],
+          tyreRadiusM: definition.tyre.radiusM,
+          wheelAngularVelocityRadPerS: state.angularVelocityRadPerS,
+        });
+        wheelDynamics[corner] = Object.freeze({
+          corner,
+          inContact: false,
+          normalLoadN: 0,
+          angularVelocityRadPerS: state.angularVelocityRadPerS,
+          steerAngleRad: steeringByCorner[corner],
+          longitudinalSlipRatio: initialKinematics.longitudinalSlipRatio,
+          slipAngleRad: initialKinematics.slipAngleRad,
+          longitudinalForceN: 0,
+          lateralForceN: 0,
+          hubPositionWorldM: freezeVec3(hubPositionWorldM),
+          pointVelocityWorldMps: freezeVec3(initialKinematics.pointVelocityWorldMps),
+          longitudinalVelocityMps: initialKinematics.longitudinalVelocityMps,
+          lateralVelocityMps: initialKinematics.lateralVelocityMps,
+          contactPointWorldM: null,
+          contactNormalWorld: null,
+        });
+      } else {
+        const data = wheelData[corner];
+        wheelDynamics[corner] = Object.freeze({
+          corner,
+          inContact: data.inContact,
+          normalLoadN: data.normalLoadN,
+          angularVelocityRadPerS: state.angularVelocityRadPerS,
+          steerAngleRad: data.steerAngleRad,
+          longitudinalSlipRatio: data.kinematics.longitudinalSlipRatio,
+          slipAngleRad: data.kinematics.slipAngleRad,
+          longitudinalForceN: data.longitudinalForceN,
+          lateralForceN: data.lateralForceN,
+          hubPositionWorldM: freezeVec3(data.kinematics.hubPositionWorldM),
+          pointVelocityWorldMps: freezeVec3(data.kinematics.pointVelocityWorldMps),
+          longitudinalVelocityMps: data.kinematics.longitudinalVelocityMps,
+          lateralVelocityMps: data.kinematics.lateralVelocityMps,
+          contactPointWorldM:
+            data.contactPointWorldM === null ? null : freezeVec3(data.contactPointWorldM),
+          contactNormalWorld:
+            data.contactNormalWorld === null ? null : freezeVec3(data.contactNormalWorld),
+        });
+      }
+    }
 
     return Object.freeze({
       tick: this.tick,
       simulationTimeS: this.tick * SIMULATION_FIXED_TIMESTEP_SECONDS,
       chassisPose: Object.freeze({
-        position: freezeVec3(translation),
-        rotation: freezeQuaternion(rotation),
+        position: freezeVec3(chassisPosition),
+        rotation: freezeQuaternion(chassisRotation),
       }),
       linearVelocityWorldMps: freezeVec3(linearVelocity),
       angularVelocityWorldRadPerS: freezeVec3(angularVelocity),
       accelerationWorldMps2: freezeVec3(accelerationWorldMps2),
       input: this.latchedInput,
+      wheels: freezeWheelSet(renderPoses),
+      wheelDynamics: freezeWheelSet(wheelDynamics),
     });
   }
 
@@ -327,7 +771,6 @@ export class DeterministicSimulation implements SimulationPort {
       try {
         listener(snapshot);
       } catch {
-        // A consumer callback must not interrupt an authoritative physics tick.
         this.subscriberErrorCount += 1;
       }
     }
