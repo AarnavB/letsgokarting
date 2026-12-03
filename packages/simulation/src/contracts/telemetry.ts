@@ -61,6 +61,11 @@ export interface WheelDynamicsSnapshot extends Omit<WheelTelemetry, "temperature
   /** Null when the wheel ray did not hit a surface within the tyre radius. */
   readonly contactPointWorldM: Vec3 | null;
   readonly contactNormalWorld: Vec3 | null;
+  /** Present for real environment contacts; identifies the resolved collider material. */
+  readonly surfaceId?: string;
+  readonly surfaceGripScale?: number;
+  readonly rollingResistanceScale?: number;
+  readonly roughnessScale?: number;
 }
 
 export interface VehicleTelemetry {

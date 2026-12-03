@@ -525,6 +525,69 @@ export function validateTrackDefinition(track: TrackDefinition): TrackValidation
     }
   }
 
+  if (track.environment !== undefined) {
+    const environment = track.environment;
+    if (!environment || typeof environment !== "object") {
+      addError("invalid-surface", "environment", "Track environment must be an object.");
+    } else {
+    if (!Number.isFinite(environment.grassWidthM) || environment.grassWidthM < 0) {
+      addError("invalid-surface", "environment.grassWidthM", "Grass width must be a non-negative finite value.");
+    }
+    if (!Number.isFinite(environment.runoffWidthM) || environment.runoffWidthM < 0) {
+      addError("invalid-surface", "environment.runoffWidthM", "Runoff width must be a non-negative finite value.");
+    }
+    if (!surfaceIds.has(environment.grassSurfaceId)) {
+      addError("unknown-surface-reference", "environment.grassSurfaceId", "Grass surface reference does not exist.");
+    }
+    if (environment.runoffSurfaceId !== undefined && !surfaceIds.has(environment.runoffSurfaceId)) {
+      addError("unknown-surface-reference", "environment.runoffSurfaceId", "Runoff surface reference does not exist.");
+    }
+    if (!Array.isArray(environment.features)) {
+      addError("invalid-control-point", "environment.features", "Track features must be an array.");
+    } else {
+      const featureIds = new Set<string>();
+      for (const [index, feature] of environment.features.entries()) {
+        const path = "environment.features[" + index + "]";
+        if (!feature || typeof feature.id !== "string" || !feature.id.trim()) {
+          addError("invalid-control-point", path + ".id", "Feature ID must be a non-empty string.");
+          continue;
+        }
+        if (featureIds.has(feature.id)) {
+          addError("invalid-control-point", path + ".id", "Feature ID '" + feature.id + "' is duplicated.");
+        }
+        featureIds.add(feature.id);
+        if (!["kerb", "safety-barrier", "tyre-barrier", "trackside-object"].includes(feature.kind)) {
+          addError("invalid-control-point", path + ".kind", "Feature kind is not supported.");
+        }
+        if (!["left", "right", "both"].includes(feature.side)) {
+          addError("invalid-control-point", path + ".side", "Feature side must be left, right or both.");
+        }
+        if (!Number.isFinite(feature.startFraction) || !Number.isFinite(feature.endFraction) ||
+            feature.startFraction < 0 || feature.endFraction > 1 || feature.endFraction <= feature.startFraction) {
+          addError("invalid-control-point", path, "Feature fractions must satisfy 0 <= startFraction < endFraction <= 1.");
+        }
+        if (!Number.isFinite(feature.offsetFromEdgeM) || feature.offsetFromEdgeM < 0 ||
+            !Number.isFinite(feature.widthM) || feature.widthM <= 0 ||
+            !Number.isFinite(feature.heightM) || feature.heightM <= 0 ||
+            !Number.isFinite(feature.segmentLengthM) || feature.segmentLengthM <= 0) {
+          addError("invalid-control-point", path, "Feature offset must be non-negative and width, height and segment length must be positive finite metres.");
+        }
+        if (feature.surfaceId !== undefined && !surfaceIds.has(feature.surfaceId)) {
+          addError("unknown-surface-reference", path + ".surfaceId", "Feature surface reference '" + feature.surfaceId + "' does not exist.");
+        }
+        if (feature.kind === "kerb" && feature.surfaceId === undefined && !surfaceIds.has("painted")) {
+          addError("unknown-surface-reference", path + ".surfaceId", "Kerbs require an explicit surfaceId when no 'painted' surface exists.");
+        }
+        if (feature.kind === "trackside-object" &&
+            feature.objectType !== undefined &&
+            !["marshal-post", "light-pole", "direction-sign"].includes(feature.objectType)) {
+          addError("invalid-control-point", path + ".objectType", "Trackside object type is not supported.");
+        }
+      }
+    }
+    }
+  }
+
   return Object.freeze({
     valid: errors.length === 0,
     errors: Object.freeze(errors),

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ViewportPlaceholder } from "../rendering/ViewportPlaceholder";
+import { TrackViewport } from "../rendering/TrackViewport";
 import { MainNavigation } from "../ui/navigation/MainNavigation";
 import type { AppSection } from "../state/navigation";
 
@@ -47,7 +47,7 @@ export function App() {
                 </div>
                 <span className="session-chip">NO SESSION ACTIVE</span>
               </div>
-              <ViewportPlaceholder />
+              <TrackViewport />
               <div className="status-grid" aria-label="Simulator status">
                 <div className="status-card">
                   <span className="eyebrow">PHYSICS</span>
