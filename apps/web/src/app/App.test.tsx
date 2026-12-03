@@ -18,9 +18,9 @@ describe("React simulator application", () => {
   it("renders the design-system overview and complete workspace navigation", () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Find your racing line." })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
     for (const label of ["Drive", "Karts", "Tracks", "Garage", "Telemetry", "Results", "Settings"]) {
-      expect(screen.getByRole("button", { name: new RegExp(label, "i") })).toBeInTheDocument();
+      expect(within(navigation).getByRole("button", { name: new RegExp("^" + label + "$", "i") })).toBeInTheDocument();
     }
   });
 
@@ -30,7 +30,7 @@ describe("React simulator application", () => {
     const card = screen.getByRole("heading", { name: "2-stroke sprint kart" }).closest("article");
     if (!card) throw new Error("Sprint kart selection card was not found.");
     fireEvent.click(within(card).getByRole("button", { name: "SELECT KART" }));
-    expect(screen.getByText(/ACTIVE: 2-stroke sprint kart/i)).toBeInTheDocument();
+    expect(screen.getByText("ACTIVE:", { exact: true }).parentElement).toHaveTextContent("2-stroke sprint kart");
     expect(screen.getByLabelText("Runtime session viewport")).toHaveAttribute(
       "data-kart-id",
       "sprintTwoStroke",
@@ -43,7 +43,7 @@ describe("React simulator application", () => {
     const card = screen.getByRole("heading", { name: "Technical Circuit" }).closest("article");
     if (!card) throw new Error("Technical Circuit selection card was not found.");
     fireEvent.click(within(card).getByRole("button", { name: "SELECT TRACK" }));
-    expect(screen.getByText(/ACTIVE: Technical Circuit/i)).toBeInTheDocument();
+    expect(screen.getByText("ACTIVE:", { exact: true }).parentElement).toHaveTextContent("Technical Circuit");
     expect(screen.getByLabelText("Runtime session viewport")).toHaveAttribute(
       "data-track-id",
       "technicalCircuit",
