@@ -27,7 +27,14 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Apply repository Prettier formatting
-        run: npm run format
+        run: >-
+          npx prettier --write
+          packages/simulation/src/physics/deterministic-simulation.ts
+          packages/simulation/src/vehicle/powertrain/engine.ts
+          packages/simulation/src/vehicle/powertrain/locked-rear-axle.ts
+          packages/simulation/src/vehicle/powertrain/powertrain.ts
+          packages/simulation/tests/physics/vehicle-dynamics.integration.test.ts
+          packages/simulation/tests/vehicle/powertrain.test.ts
 
       - name: Commit formatting changes
         run: |

@@ -156,7 +156,17 @@ describe("clutch and transmission behaviour", () => {
       ...createPowertrainState(rental),
       engineAngularVelocityRadPerS: (rental.engine.maximumRpm - 5) * ((2 * Math.PI) / 60),
     };
-    const step = stepPowertrain(rental, state, neutralInput({ throttle: 1 }), 0, 0.064, 0, 1 / 120);
+    const matchedAxleSpeed =
+      state.engineAngularVelocityRadPerS / calculateOverallGearRatio(rental.transmission, 1);
+    const step = stepPowertrain(
+      rental,
+      state,
+      neutralInput({ throttle: 1 }),
+      matchedAxleSpeed,
+      0.064,
+      0,
+      1 / 120,
+    );
     const resultingRpm = step.state.engineAngularVelocityRadPerS * (60 / (2 * Math.PI));
     expect(resultingRpm).toBeLessThanOrEqual(rental.engine.maximumRpm + 1e-8);
     expect(step.state.revLimiterActive).toBe(true);
