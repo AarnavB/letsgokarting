@@ -9,6 +9,7 @@ import {
   generateTrackGeometry,
   TRACK_CHASSIS_COLLISION_GROUPS,
   TRACK_CATALOGUE,
+  projectPositionOntoTrack,
 } from "../../src/track";
 import { initializeRapier } from "../../src/physics/rapier-runtime";
 
@@ -180,7 +181,19 @@ describe("Rapier track collision adapter", () => {
       Boolean(rearLeft?.inContact && rearRight?.inContact),
       JSON.stringify({
         chassisPosition: snapshot?.chassisPose.position,
+        chassisRotation: snapshot?.chassisPose.rotation,
         velocity: snapshot?.linearVelocityWorldMps,
+        angularVelocity: snapshot?.angularVelocityWorldRadPerS,
+        centreProjection: snapshot
+          ? projectPositionOntoTrack(
+              simulation.getTrackGeometry()!,
+              snapshot.chassisPose.position,
+            )
+          : null,
+        frontWheels: {
+          left: snapshot?.wheelDynamics?.["front-left"],
+          right: snapshot?.wheelDynamics?.["front-right"],
+        },
         engine: snapshot?.powertrain,
         rearLeft: rearLeft && {
           inContact: rearLeft.inContact,
