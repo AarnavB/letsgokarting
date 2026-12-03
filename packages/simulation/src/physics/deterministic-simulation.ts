@@ -36,7 +36,7 @@ export const SIMULATION_GRAVITY: Vec3 = Object.freeze({ x: 0, y: -9.81, z: 0 });
 
 const GROUND_HALF_EXTENTS = Object.freeze({ x: 50, y: 0.5, z: 50 });
 const IDENTITY_QUATERNION: Quaternion = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
-const CONTACT_RAY_EPSILON_M = 1e-4;
+const CONTACT_RAY_EPSILON_M = 0.005;
 const WHEEL_CORNERS: readonly WheelCorner[] = [
   "front-left",
   "front-right",
@@ -488,7 +488,10 @@ export class DeterministicSimulation implements SimulationPort {
     }
 
     if (nearestNormal === null) {
-      if (hubPositionWorldM.y < radiusM + 0.025 && hubPositionWorldM.y > -0.1) {
+      if (
+        hubPositionWorldM.y < radiusM + CONTACT_RAY_EPSILON_M * 0.8 &&
+        hubPositionWorldM.y > -0.1
+      ) {
         throw new Error(
           `Wheel ray missed near ground: ${JSON.stringify({
             hubPositionWorldM,
