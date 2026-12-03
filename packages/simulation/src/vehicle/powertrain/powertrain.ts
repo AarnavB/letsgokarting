@@ -159,13 +159,18 @@ function clutchEngagementFraction(
   return linear * linear * (3 - 2 * linear);
 }
 
-function gearRatioForState(
+export function calculateOverallGearRatio(
   transmission: PowertrainDefinition["transmission"],
   gear: number,
 ): number {
+  if (!Number.isInteger(gear) || gear < 0) {
+    throw new RangeError("Gear must be zero (neutral) or a positive forward gear number.");
+  }
   if (gear === 0) return 0;
   const ratio = transmission.gearRatios[gear - 1];
-  if (ratio === undefined) return 0;
+  if (ratio === undefined) {
+    throw new RangeError("Selected gear is outside the configured forward gear range.");
+  }
   return ratio * transmission.finalDriveRatio;
 }
 
@@ -216,7 +221,7 @@ export function stepPowertrain(
     input.throttle,
     priorState.revLimiterActive,
   );
-  const gearRatio = gearRatioForState(transmission, currentGear);
+  const gearRatio = calculateOverallGearRatio(transmission, currentGear);
   const clutchEngagement = gearRatio > 0
     ? clutchEngagementFraction(transmission, preStepRpm, input.clutch ?? 0)
     : 0;
