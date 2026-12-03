@@ -91,6 +91,8 @@ export function interpolateSimulationSnapshots(
         w: previousRotation.w,
       }),
     }),
-    wheels: interpolateWheelSet(previous.wheels, current.wheels, t),
+    ...(interpolateWheelSet(previous.wheels, current.wheels, t) === undefined
+      ? {}
+      : { wheels: interpolateWheelSet(previous.wheels, current.wheels, t)! }),
   });
 }
