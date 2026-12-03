@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { KartConfigurationId, TrackCatalogueKey } from "@letsgokarting/simulation";
+import { TRACK_CATALOGUE, type KartConfigurationId, type TrackCatalogueKey } from "@letsgokarting/simulation";
 import { DrivingRuntime } from "../integration/DrivingRuntime";
 import type { DrivingCameraMode } from "../rendering/camera/driver-camera";
 import { DrivingViewport } from "../rendering/DrivingViewport";
@@ -75,7 +75,7 @@ export function App() {
           <div className="session-area" hidden={!showViewport}>
             {activeSection === "drive" ? (
               <div className="drive-heading">
-                <div><p className="eyebrow">DRIVING SESSION / {selectedTrack.toUpperCase()}</p><h1>Drive</h1><p>Practice · {runtime?.kartDefinition.displayName ?? "Preparing selected kart"}</p></div>
+                <div><p className="eyebrow">DRIVING SESSION / {TRACK_CATALOGUE[selectedTrack].displayName.toUpperCase()}</p><h1>Drive</h1><p>Practice · {runtime?.kartDefinition.displayName ?? "Preparing selected kart"}</p></div>
                 <div className="drive-heading-actions">
                   <span className="session-chip">FIXED STEP / 120 HZ</span>
                   <button className="btn secondary" type="button" onClick={() => setActiveSection("pause")}>PAUSE SESSION</button>
