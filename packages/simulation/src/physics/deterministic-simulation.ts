@@ -718,23 +718,6 @@ export class DeterministicSimulation implements SimulationPort {
         down,
         definition.tyre.radiusM,
       );
-      if (contact === null) {
-        const ground = this.wheelQueryColliders[0];
-        throw new Error(
-          `Initial wheel contact miss: ${JSON.stringify({
-            corner,
-            chassisPosition,
-            chassisRotation,
-            hubPositionWorldM,
-            down,
-            tyreRadiusM: definition.tyre.radiusM,
-            rayLengthM: definition.tyre.radiusM + CONTACT_RAY_EPSILON_M,
-            queryColliderCount: this.wheelQueryColliders.length,
-            groundTranslation: ground?.translation(),
-            groundParentTranslation: ground?.parent()?.translation(),
-          })}`,
-        );
-      }
       const kinematics = calculateWheelKinematics({
         chassisPositionWorldM: chassisPosition,
         chassisRotationWorld: chassisRotation,

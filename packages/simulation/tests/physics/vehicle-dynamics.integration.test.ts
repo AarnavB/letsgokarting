@@ -54,11 +54,37 @@ describe("four-wheel Rapier integration", () => {
 
   it("detects all four real contacts and supports the chassis without suspension", async () => {
     const simulation = await createSimulation();
-    advanceTicks(simulation, 2);
+    const initial = simulation.getLatestSnapshot();
+    advanceTicks(simulation, 1);
+    const afterOneTick = simulation.getLatestSnapshot();
+    advanceTicks(simulation, 1);
     const touchdown = simulation.getLatestSnapshot();
-    expect(
-      Object.values(touchdown?.wheelDynamics ?? {}).every((wheel) => wheel.inContact),
-    ).toBe(true);
+    const allContacting = Object.values(touchdown?.wheelDynamics ?? {}).every(
+      (wheel) => wheel.inContact,
+    );
+    if (!allContacting) {
+      throw new Error(
+        `Wheel contact state: ${JSON.stringify({
+          initial: {
+            position: initial?.chassisPose.position,
+            linearVelocity: initial?.linearVelocityWorldMps,
+            wheels: initial?.wheelDynamics,
+          },
+          afterOneTick: {
+            position: afterOneTick?.chassisPose.position,
+            linearVelocity: afterOneTick?.linearVelocityWorldMps,
+            acceleration: afterOneTick?.accelerationWorldMps2,
+            wheels: afterOneTick?.wheelDynamics,
+          },
+          afterTwoTicks: {
+            position: touchdown?.chassisPose.position,
+            linearVelocity: touchdown?.linearVelocityWorldMps,
+            acceleration: touchdown?.accelerationWorldMps2,
+            wheels: touchdown?.wheelDynamics,
+          },
+        })}`,
+      );
+    }
 
     advanceTicks(simulation, 88);
     const settled = simulation.getLatestSnapshot();
