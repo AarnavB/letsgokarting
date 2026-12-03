@@ -396,6 +396,27 @@ export class DeterministicSimulation implements SimulationPort {
         .setTranslation(0, -GROUND_HALF_EXTENTS.y, 0)
         .setFriction(1);
       const groundCollider = world.createCollider(groundColliderDesc, groundBody);
+      const contactProbe = groundCollider.castRayAndGetNormal(
+        new RAPIER.Ray({ x: 0, y: 0.13, z: 0 }, { x: 0, y: -1, z: 0 }),
+        0.14,
+        true,
+      );
+      if (
+        contactProbe === null ||
+        Math.hypot(
+          contactProbe.normal.x,
+          contactProbe.normal.y,
+          contactProbe.normal.z,
+        ) <= 1e-12
+      ) {
+        throw new Error(
+          `Ground contact probe failed: ${JSON.stringify({
+            groundTranslation: groundCollider.translation(),
+            bodyTranslation: groundBody.translation(),
+            probe: contactProbe,
+          })}`,
+        );
+      }
 
       const dimensions = this.kart.chassis.dimensions;
       const mass = this.kart.chassis.massKg;
