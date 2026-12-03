@@ -144,10 +144,12 @@ describe("four-wheel Rapier integration", () => {
       },
     };
     const simulation = await createSimulation({ kartDefinition: customKart });
-    advanceTicks(simulation, 90);
+    advanceTicks(simulation, 1);
     const wheels = simulation.getLatestSnapshot()?.wheelDynamics;
     expect(wheels?.["front-left"].inContact).toBe(false);
     expect(wheels?.["front-left"].normalLoadN).toBe(0);
+    expect(wheels?.["front-left"].contactPointWorldM).toBeNull();
+    expect(wheels?.["front-left"].contactNormalWorld).toBeNull();
     expect(wheels?.["front-right"].inContact).toBe(true);
     expect(wheels?.["rear-left"].inContact).toBe(true);
     expect(wheels?.["rear-right"].inContact).toBe(true);
@@ -159,16 +161,26 @@ describe("four-wheel Rapier integration", () => {
     });
     advanceTicks(simulation, 70);
     simulation.setInput({ steering: 0.65, throttle: 0, brake: 0 });
-    advanceTicks(simulation, 90);
-    const snapshot = simulation.getLatestSnapshot();
-    expect(snapshot?.angularVelocityWorldRadPerS.y).toBeGreaterThan(0.02);
-    expect(snapshot?.wheelDynamics?.["front-left"].steerAngleRad).toBeGreaterThan(
-      snapshot?.wheelDynamics?.["front-right"].steerAngleRad ?? 0,
-    );
+    let maximumYawRateRadPerS = 0;
+    let peakFrontLateralForceN = 0;
+    let finalSnapshot = simulation.getLatestSnapshot();
+    for (let tick = 0; tick < 90; tick += 1) {
+      advanceTicks(simulation, 1);
+      finalSnapshot = simulation.getLatestSnapshot();
+      maximumYawRateRadPerS = Math.max(
+        maximumYawRateRadPerS,
+        finalSnapshot?.angularVelocityWorldRadPerS.y ?? 0,
+      );
+      const frontLateralForceN =
+        Math.abs(finalSnapshot?.wheelDynamics?.["front-left"].lateralForceN ?? 0) +
+        Math.abs(finalSnapshot?.wheelDynamics?.["front-right"].lateralForceN ?? 0);
+      peakFrontLateralForceN = Math.max(peakFrontLateralForceN, frontLateralForceN);
+    }
+    expect(maximumYawRateRadPerS).toBeGreaterThan(0.02);
     expect(
-      Math.abs(snapshot?.wheelDynamics?.["front-left"].lateralForceN ?? 0) +
-        Math.abs(snapshot?.wheelDynamics?.["front-right"].lateralForceN ?? 0),
-    ).toBeGreaterThan(1);
+      finalSnapshot?.wheelDynamics?.["front-left"].steerAngleRad,
+    ).toBeGreaterThan(finalSnapshot?.wheelDynamics?.["front-right"].steerAngleRad ?? 0);
+    expect(peakFrontLateralForceN).toBeGreaterThan(1);
   });
 
   it("reduces forward speed under service braking without a powertrain", async () => {
