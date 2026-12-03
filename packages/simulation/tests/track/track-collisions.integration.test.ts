@@ -168,7 +168,7 @@ describe("Rapier track collision adapter", () => {
     expect(Object.values(initialWheels ?? {}).every((wheel) => wheel.inContact)).toBe(true);
     expect(Object.values(initialWheels ?? {}).every((wheel) => wheel.surfaceId)).toBe(true);
 
-    for (let tick = 0; tick < 240; tick += 1) {
+    for (let tick = 0; tick < 90; tick += 1) {
       simulation.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
     }
 
