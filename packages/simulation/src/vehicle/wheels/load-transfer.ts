@@ -1,11 +1,6 @@
 import type { KartDefinition, WheelCorner, WheelSet } from "../../contracts";
 
-const CORNERS: readonly WheelCorner[] = [
-  "front-left",
-  "front-right",
-  "rear-left",
-  "rear-right",
-];
+const CORNERS: readonly WheelCorner[] = ["front-left", "front-right", "rear-left", "rear-right"];
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
@@ -102,8 +97,7 @@ export function calculateWheelNormalLoads(input: WheelNormalLoadInput): WheelSet
   const rearLongitudinalPerWheelN = -longitudinalTransferN / 2;
   const frontLateralPerWheelN =
     (mass * input.lateralAccelerationMps2 * cgHeightM) / (4 * frontTrack);
-  const rearLateralPerWheelN =
-    (mass * input.lateralAccelerationMps2 * cgHeightM) / (4 * rearTrack);
+  const rearLateralPerWheelN = (mass * input.lateralAccelerationMps2 * cgHeightM) / (4 * rearTrack);
 
   const raw: Record<WheelCorner, number> = {
     "front-left":

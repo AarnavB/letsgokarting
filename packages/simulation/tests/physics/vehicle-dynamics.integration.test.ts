@@ -177,9 +177,9 @@ describe("four-wheel Rapier integration", () => {
       peakFrontLateralForceN = Math.max(peakFrontLateralForceN, frontLateralForceN);
     }
     expect(maximumYawRateRadPerS).toBeGreaterThan(0.02);
-    expect(
-      finalSnapshot?.wheelDynamics?.["front-left"].steerAngleRad,
-    ).toBeGreaterThan(finalSnapshot?.wheelDynamics?.["front-right"].steerAngleRad ?? 0);
+    expect(finalSnapshot?.wheelDynamics?.["front-left"].steerAngleRad).toBeGreaterThan(
+      finalSnapshot?.wheelDynamics?.["front-right"].steerAngleRad ?? 0,
+    );
     expect(peakFrontLateralForceN).toBeGreaterThan(1);
   });
 

@@ -44,11 +44,11 @@ describe("Ackermann steering geometry", () => {
     });
     expect(Number.isFinite(result.frontLeftAngleRad)).toBe(true);
     expect(Math.abs(result.frontLeftAngleRad)).toBeLessThan(Math.PI / 2);
-    expect(() =>
-      calculateAckermannSteering(0.5, { ...definition, wheelbaseM: 0 }),
-    ).toThrow(RangeError);
-    expect(() =>
-      calculateAckermannSteering(0.5, { ...definition, frontTrackM: -1 }),
-    ).toThrow(RangeError);
+    expect(() => calculateAckermannSteering(0.5, { ...definition, wheelbaseM: 0 })).toThrow(
+      RangeError,
+    );
+    expect(() => calculateAckermannSteering(0.5, { ...definition, frontTrackM: -1 })).toThrow(
+      RangeError,
+    );
   });
 });

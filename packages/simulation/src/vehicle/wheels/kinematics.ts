@@ -47,10 +47,7 @@ export function calculateWheelKinematics(input: WheelKinematicsInput): WheelKine
   if (values.some((value) => !Number.isFinite(value))) {
     throw new RangeError("Wheel kinematics inputs must be finite.");
   }
-  if (
-    input.tyreRadiusM <= 0 ||
-    (input.lowSpeedThresholdMps ?? 0.5) <= 0
-  ) {
+  if (input.tyreRadiusM <= 0 || (input.lowSpeedThresholdMps ?? 0.5) <= 0) {
     throw new RangeError("Tyre radius and low-speed threshold must be greater than zero.");
   }
 
@@ -87,10 +84,7 @@ export function calculateWheelKinematics(input: WheelKinematicsInput): WheelKine
   let rightWorld = normalizeVec3(unprojectedRight);
   if (input.contactNormalWorld != null) {
     const normal = normalizeVec3(input.contactNormalWorld);
-    forwardWorld = normalizeVec3(
-      projectOntoPlane(unprojectedForward, normal),
-      unprojectedForward,
-    );
+    forwardWorld = normalizeVec3(projectOntoPlane(unprojectedForward, normal), unprojectedForward);
     rightWorld = normalizeVec3(crossVec3(forwardWorld, normal), unprojectedRight);
   }
 

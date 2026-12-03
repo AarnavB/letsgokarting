@@ -30,10 +30,7 @@ export function calculateAckermannSteering(
   if (!Number.isFinite(definition.frontTrackM) || definition.frontTrackM <= 0) {
     throw new RangeError("Front track must be greater than zero.");
   }
-  if (
-    !Number.isFinite(definition.maxRoadWheelAngleRad) ||
-    definition.maxRoadWheelAngleRad <= 0
-  ) {
+  if (!Number.isFinite(definition.maxRoadWheelAngleRad) || definition.maxRoadWheelAngleRad <= 0) {
     throw new RangeError("Maximum road-wheel angle must be greater than zero.");
   }
   if (
@@ -45,10 +42,7 @@ export function calculateAckermannSteering(
   }
 
   const halfTrack = definition.frontTrackM / 2;
-  const safeGeometryAngle = Math.atan2(
-    definition.wheelbaseM,
-    halfTrack + GEOMETRY_EPSILON_M,
-  );
+  const safeGeometryAngle = Math.atan2(definition.wheelbaseM, halfTrack + GEOMETRY_EPSILON_M);
   const configuredLimit = Math.min(
     definition.maxRoadWheelAngleRad,
     Math.PI / 2 - SAFE_RIGHT_ANGLE_EPSILON_RAD,

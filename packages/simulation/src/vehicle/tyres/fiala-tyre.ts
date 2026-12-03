@@ -30,12 +30,7 @@ export function calculateImplicitBrushStiffness(
   slipVelocityScaleMps: number,
   timestepSeconds: number,
 ): number {
-  const values = [
-    configuredStiffness,
-    effectiveInverseMass,
-    slipVelocityScaleMps,
-    timestepSeconds,
-  ];
+  const values = [configuredStiffness, effectiveInverseMass, slipVelocityScaleMps, timestepSeconds];
   if (values.some((value) => !Number.isFinite(value))) {
     throw new RangeError("Implicit tyre stiffness inputs must be finite.");
   }
@@ -45,11 +40,13 @@ export function calculateImplicitBrushStiffness(
     slipVelocityScaleMps <= 0 ||
     timestepSeconds <= 0
   ) {
-    throw new RangeError("Implicit tyre stiffness requires positive stiffness, scale and timestep.");
+    throw new RangeError(
+      "Implicit tyre stiffness requires positive stiffness, scale and timestep.",
+    );
   }
 
-  const coupling = (timestepSeconds * configuredStiffness * effectiveInverseMass) /
-    slipVelocityScaleMps;
+  const coupling =
+    (timestepSeconds * configuredStiffness * effectiveInverseMass) / slipVelocityScaleMps;
   return configuredStiffness / (1 + coupling);
 }
 
@@ -84,16 +81,12 @@ export function calculateFialaTyreForces(input: FialaTyreInput): FialaTyreForces
   if (input.longitudinalStiffnessN <= 0 || input.corneringStiffnessNPerRad <= 0) {
     throw new RangeError("Tyre stiffness values must be greater than zero.");
   }
-  if (
-    (input.rollingResistanceCoefficient ?? 0) < 0 ||
-    (input.surfaceGripScale ?? 1) < 0
-  ) {
+  if ((input.rollingResistanceCoefficient ?? 0) < 0 || (input.surfaceGripScale ?? 1) < 0) {
     throw new RangeError("Rolling resistance and surface grip scale cannot be negative.");
   }
 
   const normalLoad = Math.max(0, input.normalLoadN);
-  const availableGripN =
-    normalLoad * input.peakFrictionCoefficient * (input.surfaceGripScale ?? 1);
+  const availableGripN = normalLoad * input.peakFrictionCoefficient * (input.surfaceGripScale ?? 1);
   if (normalLoad <= 0 || availableGripN <= 0) {
     return Object.freeze({
       longitudinalForceN: 0,
@@ -103,10 +96,7 @@ export function calculateFialaTyreForces(input: FialaTyreInput): FialaTyreForces
     });
   }
 
-  const slipAngle = Math.max(
-    -MAX_SLIP_ANGLE_RAD,
-    Math.min(MAX_SLIP_ANGLE_RAD, input.slipAngleRad),
-  );
+  const slipAngle = Math.max(-MAX_SLIP_ANGLE_RAD, Math.min(MAX_SLIP_ANGLE_RAD, input.slipAngleRad));
   const tangentSlipAngle = Math.tan(slipAngle);
   const longitudinalDemand = input.longitudinalStiffnessN * Math.tanh(input.slipRatio);
   const rollingDirection =
@@ -126,8 +116,7 @@ export function calculateFialaTyreForces(input: FialaTyreInput): FialaTyreForces
     const absoluteTangent = Math.abs(tangentSlipAngle);
     rawLateral =
       -cornering * tangentSlipAngle +
-      (cornering * cornering * absoluteTangent * tangentSlipAngle) /
-        (3 * availableGripN) -
+      (cornering * cornering * absoluteTangent * tangentSlipAngle) / (3 * availableGripN) -
       (cornering * cornering * cornering * tangentSlipAngle ** 3) /
         (27 * availableGripN * availableGripN);
   }

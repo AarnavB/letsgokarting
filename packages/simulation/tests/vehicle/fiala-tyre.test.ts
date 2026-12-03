@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  calculateFialaTyreForces,
-  calculateImplicitBrushStiffness,
-} from "../../src/vehicle";
+import { calculateFialaTyreForces, calculateImplicitBrushStiffness } from "../../src/vehicle";
 
 const baseline = {
   slipRatio: 0,
@@ -30,8 +27,7 @@ describe("Fiala brush tyre force model", () => {
     expect(effectiveStiffness).toBeGreaterThan(0);
     expect(effectiveStiffness).toBeLessThan(configuredStiffness);
     expect(
-      (timestepSeconds * effectiveStiffness * effectiveInverseMass) /
-        slipVelocityScaleMps,
+      (timestepSeconds * effectiveStiffness * effectiveInverseMass) / slipVelocityScaleMps,
     ).toBeLessThan(1);
     expect(() =>
       calculateImplicitBrushStiffness(configuredStiffness, -1, 0.5, timestepSeconds),

@@ -199,16 +199,14 @@ function validateKart(kart: KartDefinition): void {
     throw new RangeError("Steering wheelbase must agree with the configured wheel hub geometry.");
   }
   const frontTrack = Math.abs(
-    kart.wheels["front-right"].hubPositionLocalM.x -
-      kart.wheels["front-left"].hubPositionLocalM.x,
+    kart.wheels["front-right"].hubPositionLocalM.x - kart.wheels["front-left"].hubPositionLocalM.x,
   );
   if (Math.abs(frontTrack - kart.steering.frontTrackM) > 0.25) {
     throw new RangeError("Steering front track must agree with the configured wheel hubs.");
   }
   if (
     kart.brakes !== undefined &&
-    (!Number.isFinite(kart.brakes.maximumWheelTorqueNm) ||
-      kart.brakes.maximumWheelTorqueNm < 0)
+    (!Number.isFinite(kart.brakes.maximumWheelTorqueNm) || kart.brakes.maximumWheelTorqueNm < 0)
   ) {
     throw new RangeError("Maximum per-wheel brake torque cannot be negative.");
   }
@@ -425,12 +423,7 @@ export class DeterministicSimulation implements SimulationPort {
         dimensions.heightM / 2,
         dimensions.lengthM / 2,
       )
-        .setMassProperties(
-          mass,
-          this.kart.chassis.centerOfMassLocalM,
-          inertia,
-          IDENTITY_QUATERNION,
-        )
+        .setMassProperties(mass, this.kart.chassis.centerOfMassLocalM, inertia, IDENTITY_QUATERNION)
         .setCollisionGroups(CHASSIS_QUERY_ONLY_GROUPS)
         .setFriction(0.8);
       world.createCollider(chassisCollider, chassisBody);
@@ -482,10 +475,7 @@ export class DeterministicSimulation implements SimulationPort {
       const normalMagnitude = Math.hypot(normal.x, normal.y, normal.z);
       // A solid ray starting inside a shape can report TOI=0 with a zero normal and is
       // rejected by the normal check. A zero-time hit with a valid normal is a real boundary hit.
-      if (
-        !Number.isFinite(normalMagnitude) ||
-        normalMagnitude <= 1e-12
-      ) {
+      if (!Number.isFinite(normalMagnitude) || normalMagnitude <= 1e-12) {
         continue;
       }
 
@@ -515,12 +505,8 @@ export class DeterministicSimulation implements SimulationPort {
     const down = chassisDownDirectionWorld(chassisRotation);
     const steering = calculateAckermannSteering(this.latchedInput.steering, this.kart.steering);
     const steeringByCorner: Record<WheelCorner, number> = {
-      "front-left": this.kart.wheels["front-left"].steerable
-        ? steering.frontLeftAngleRad
-        : 0,
-      "front-right": this.kart.wheels["front-right"].steerable
-        ? steering.frontRightAngleRad
-        : 0,
+      "front-left": this.kart.wheels["front-left"].steerable ? steering.frontLeftAngleRad : 0,
+      "front-right": this.kart.wheels["front-right"].steerable ? steering.frontRightAngleRad : 0,
       "rear-left": 0,
       "rear-right": 0,
     };
@@ -614,9 +600,7 @@ export class DeterministicSimulation implements SimulationPort {
       const normalLoadN = inContact ? normalLoads[corner] : 0;
       const longitudinalSlipVelocityScaleMps = Math.max(
         Math.abs(wheelKinematics.longitudinalVelocityMps),
-        Math.abs(
-          this.wheelStates[corner].angularVelocityRadPerS * tyre.radiusM,
-        ),
+        Math.abs(this.wheelStates[corner].angularVelocityRadPerS * tyre.radiusM),
         0.5,
       );
       const lateralSlipVelocityScaleMps = Math.max(
@@ -627,20 +611,16 @@ export class DeterministicSimulation implements SimulationPort {
       const yawInertia =
         this.kart.chassis.yawInertiaKgM2 ??
         (this.kart.chassis.massKg *
-          (this.kart.chassis.dimensions.lengthM ** 2 +
-            this.kart.chassis.dimensions.widthM ** 2)) /
+          (this.kart.chassis.dimensions.lengthM ** 2 + this.kart.chassis.dimensions.widthM ** 2)) /
           12;
-      const longitudinalYawLeverM =
-        definition.hubPositionLocalM.x - com.x;
-      const lateralYawLeverM =
-        definition.hubPositionLocalM.z - com.z;
+      const longitudinalYawLeverM = definition.hubPositionLocalM.x - com.x;
+      const lateralYawLeverM = definition.hubPositionLocalM.z - com.z;
       const longitudinalEffectiveInverseMass =
         1 / this.kart.chassis.massKg +
         tyre.radiusM ** 2 / tyre.rotationalInertiaKgM2 +
         longitudinalYawLeverM ** 2 / yawInertia;
       const lateralEffectiveInverseMass =
-        1 / this.kart.chassis.massKg +
-        lateralYawLeverM ** 2 / yawInertia;
+        1 / this.kart.chassis.massKg + lateralYawLeverM ** 2 / yawInertia;
 
       // The configured tyre stiffness is preserved as the model parameter. Its per-tick effective
       // value is solved implicitly against wheel/chassis mass so a stiff brush does not destabilize
@@ -692,8 +672,7 @@ export class DeterministicSimulation implements SimulationPort {
           : Math.sign(wheelKinematics.longitudinalVelocityMps);
       const brakeTorque = maximumBrakeTorque * this.latchedInput.brake * rollingDirection;
       const tyreReactionTorque = -tyreForces.longitudinalForceN * tyre.radiusM;
-      const angularAcceleration =
-        (tyreReactionTorque - brakeTorque) / tyre.rotationalInertiaKgM2;
+      const angularAcceleration = (tyreReactionTorque - brakeTorque) / tyre.rotationalInertiaKgM2;
       let nextAngularVelocity = wheelState.angularVelocityRadPerS + angularAcceleration * dt;
       if (
         this.latchedInput.brake > 0 &&
@@ -705,8 +684,7 @@ export class DeterministicSimulation implements SimulationPort {
       wheelState.angularVelocityRadPerS = nextAngularVelocity;
       wheelState.spinAngleRad += nextAngularVelocity * dt;
       wheelState.spinAngleRad =
-        ((wheelState.spinAngleRad + Math.PI) % (2 * Math.PI) + 2 * Math.PI) %
-          (2 * Math.PI) -
+        ((((wheelState.spinAngleRad + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) -
         Math.PI;
 
       wheelTickData[corner] = Object.freeze({
@@ -759,11 +737,7 @@ export class DeterministicSimulation implements SimulationPort {
         chassisRotation,
         definition.hubPositionLocalM,
       );
-      const contact = this.queryWheelContact(
-        hubPositionWorldM,
-        down,
-        definition.tyre.radiusM,
-      );
+      const contact = this.queryWheelContact(hubPositionWorldM, down, definition.tyre.radiusM);
       const kinematics = calculateWheelKinematics({
         chassisPositionWorldM: chassisPosition,
         chassisRotationWorld: chassisRotation,
@@ -788,10 +762,7 @@ export class DeterministicSimulation implements SimulationPort {
       });
     }
 
-    return this.captureSnapshot(
-      freezeVec3({ x: 0, y: 0, z: 0 }),
-      wheelData,
-    );
+    return this.captureSnapshot(freezeVec3({ x: 0, y: 0, z: 0 }), wheelData);
   }
 
   private captureSnapshot(
