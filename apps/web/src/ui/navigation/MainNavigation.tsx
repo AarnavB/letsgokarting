@@ -10,9 +10,14 @@ const navigationItems: ReadonlyArray<{
   readonly label: string;
   readonly description: string;
 }> = [
-  { id: "drive", label: "Drive", description: "Driving session" },
-  { id: "garage", label: "Garage", description: "Kart selection" },
-  { id: "tracks", label: "Tracks", description: "Circuit selection" },
+  { id: "home", label: "Overview", description: "Simulator workspace" },
+  { id: "drive", label: "Drive", description: "Practice session" },
+  { id: "karts", label: "Karts", description: "Vehicle selection" },
+  { id: "tracks", label: "Tracks", description: "Circuit catalogue" },
+  { id: "garage", label: "Garage", description: "Vehicle engineering" },
+  { id: "telemetry", label: "Telemetry", description: "Live simulation data" },
+  { id: "results", label: "Results", description: "Race classification" },
+  { id: "settings", label: "Settings", description: "Driving preferences" },
 ];
 
 export function MainNavigation({ activeSection, onSelect }: MainNavigationProps) {
