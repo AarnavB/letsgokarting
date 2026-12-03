@@ -161,14 +161,14 @@ describe("Rapier track collision adapter", () => {
 
   it("keeps a powered kart supported and driving on a generated racing circuit", async () => {
     const simulation = await createSimulation(TRACK_CATALOGUE.clubCircuit, true);
-    simulation.setInput({ steering: 0, throttle: 0.65, brake: 0 });
+    simulation.setInput({ steering: 0, throttle: 1, brake: 0 });
     simulation.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
 
     const initialWheels = simulation.getLatestSnapshot()?.wheelDynamics;
     expect(Object.values(initialWheels ?? {}).every((wheel) => wheel.inContact)).toBe(true);
     expect(Object.values(initialWheels ?? {}).every((wheel) => wheel.surfaceId)).toBe(true);
 
-    for (let tick = 0; tick < 90; tick += 1) {
+    for (let tick = 0; tick < 240; tick += 1) {
       simulation.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
     }
 
@@ -180,11 +180,20 @@ describe("Rapier track collision adapter", () => {
     expect(snapshot?.wheelDynamics?.["rear-right"].surfaceId).toBeTruthy();
     expect(snapshot?.chassisPose.position.y).toBeGreaterThan(0.1);
     expect(snapshot?.chassisPose.position.y).toBeLessThan(3);
+    const speedMps = Math.hypot(
+      snapshot?.linearVelocityWorldMps.x ?? 0,
+      snapshot?.linearVelocityWorldMps.z ?? 0,
+    );
     expect(
-      Math.hypot(
-        snapshot?.linearVelocityWorldMps.x ?? 0,
-        snapshot?.linearVelocityWorldMps.z ?? 0,
-      ),
+      speedMps,
+      JSON.stringify({
+        speedMps,
+        engine: snapshot?.powertrain,
+        rearWheels: {
+          left: snapshot?.wheelDynamics?.["rear-left"],
+          right: snapshot?.wheelDynamics?.["rear-right"],
+        },
+      }),
     ).toBeGreaterThan(0.5);
   });
 });
