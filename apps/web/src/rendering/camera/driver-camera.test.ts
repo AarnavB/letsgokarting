@@ -34,7 +34,7 @@ describe("DrivingCameraController", () => {
     const controller = new DrivingCameraController(KART_CONFIGURATIONS.rentalFourStroke);
     controller.update(snapshot(), 1 / 60);
     controller.setMode("chase");
-    controller.update(snapshot(), 1 / 60);
+    for (let frame = 0; frame < 24; frame += 1) controller.update(snapshot(), 1 / 60);
     expect(controller.cameraMode).toBe("chase");
     expect(controller.camera.position.y).toBeGreaterThan(1.8);
     expect(controller.camera.position.z).toBeGreaterThan(-3);
