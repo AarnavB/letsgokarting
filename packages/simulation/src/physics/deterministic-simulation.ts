@@ -455,7 +455,6 @@ export class DeterministicSimulation implements SimulationPort {
   }
 
   private queryWheelContact(
-    chassis: RapierRigidBody,
     hubPositionWorldM: Vec3,
     downDirectionWorld: Vec3,
     radiusM: number,
@@ -548,7 +547,7 @@ export class DeterministicSimulation implements SimulationPort {
     for (const corner of WHEEL_CORNERS) {
       const definition = this.kart.wheels[corner];
       const hub = transformPoint(chassisPosition, chassisRotation, definition.hubPositionLocalM);
-      const contact = this.queryWheelContact(chassis, hub, down, definition.tyre.radiusM);
+      const contact = this.queryWheelContact(hub, down, definition.tyre.radiusM);
       contacts[corner] = contact !== null;
       contactPoints[corner] = contact?.point ?? null;
       contactNormals[corner] = contact?.normal ?? null;
