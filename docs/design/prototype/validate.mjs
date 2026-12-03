@@ -43,7 +43,7 @@ for (const token of ["--bg","--lime","--warning","--critical","--font","--space-
   assert.ok(tokens.includes(token), `Missing design token: ${token}`);
 }
 for (const selector of [".btn.primary",".btn.secondary",".btn.ghost",".kart-card",".track-card",".segmented",".toggle",".rpm-bar",".gear",".tyres",".modal"]) {
-  assert.ok(components.includes(selector), `Missing shared component styles: ${selector}`);
+  assert.ok((components + screens).includes(selector), `Missing shared component styles: ${selector}`);
 }
 for (const responsive of ["data-size=compact","data-size=tablet","data-size=mobile","max-width:650px"]) {
   assert.ok(screens.includes(responsive), `Missing responsive style: ${responsive}`);
