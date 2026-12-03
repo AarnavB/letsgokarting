@@ -1,7 +1,7 @@
 import type { Quaternion, Vec3 } from "../contracts/primitives";
 import type { TrackDefinition, TrackFeatureDefinition, TrackFeatureKind } from "../contracts/track";
 import type { TrackGeometry, TrackGeometrySample } from "./geometry";
-import { add, dot, normalize, scale, sub } from "./math";
+import { add, dot, scale } from "./math";
 import { assertValidTrackDefinition } from "./validation";
 
 export interface TrackStripGeometry {
