@@ -4,7 +4,7 @@ A browser-based 3D go-kart racing simulator built with React, TypeScript, Vite, 
 
 ## Project status
 
-The repository contains the architecture baseline, npm workspace and React application shell, deterministic Rapier foundation, four-wheel vehicle dynamics, and an engine/clutch/transmission/locked-axle layer. Three data-driven kart presets are available. The simulation advances engine and wheel states at a fixed 120 Hz and publishes immutable snapshots. A framework-independent track core now validates declarative closed-circuit definitions, generates canonical road geometry, resolves physical surface coefficients, and provides projection and boundary queries for three original circuits. Tyre temperature evolution, suspension, track colliders, Three.js track rendering, kart-selection UI and the kart renderer remain out of scope.
+The repository contains the architecture baseline, npm workspace and React application shell, deterministic Rapier foundation, four-wheel vehicle dynamics, and an engine/clutch/transmission/locked-axle layer. Three data-driven kart presets are available. The simulation advances engine and wheel states at a fixed 120 Hz and publishes immutable snapshots. A framework-independent track core validates declarative closed-circuit definitions, generates canonical road geometry and resolves physical surfaces for three original circuits. A separate Three.js adapter renders that geometry and data-driven trackside features, while a Rapier adapter creates matching static road, runoff, kerb and barrier colliders. Wheel ray contacts now pass surface grip and rolling-resistance scales into the tyre model. Kart body rendering, tyre temperature evolution, suspension, kart-selection UI, AI and race sessions remain out of scope.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for system boundaries, fixed-step and overload policy, Rapier lifecycle decisions, snapshot protocol, testing strategy, and the implementation roadmap.
 
@@ -51,7 +51,7 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 │           ├── app/          # React application shell
 │           ├── input/        # Future keyboard and gamepad adapters
 │           ├── integration/  # Typed boundary to simulation package
-│           ├── rendering/    # Future Three.js renderer and camera
+│           ├── rendering/    # Three.js track scene adapter, viewport and future kart renderer
 │           ├── state/        # Frontend application state
 │           ├── styles/
 │           └── ui/           # Navigation, HUD, and menus
@@ -63,12 +63,12 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 │       │   ├── physics/      # Rapier world, per-wheel contacts and fixed-tick integration
 │       │   ├── vehicle/      # Ackermann, wheel kinematics, tyres and powertrain
 │       │   │   └── powertrain/ # Engine, clutch, gearbox and locked rear axle
-│       │   ├── track/        # Validation, spline geometry, surfaces, queries and catalogue
+│       │   ├── track/        # Validation, spline geometry, features, Rapier colliders, queries and catalogue
 │       │   └── protocol.ts   # Frontend/simulation protocol
 │       └── tests/
 │           ├── clock/        # Fixed-step unit tests
 │           ├── physics/      # Rapier integration tests
-│           └── track/        # Track validation, geometry and query tests
+│           └── track/        # Track validation, geometry, collider and query tests
 ├── .github/workflows/        # GitHub Actions validation
 ├── ARCHITECTURE.md
 ├── eslint.config.js
@@ -90,6 +90,7 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 - Centrifugal and manual clutches transmit torque according to engagement and relative shaft speed. Single-speed and sequential gearboxes use configured ratios/final drive; shift inputs are optional and latched per physics tick.
 - The two driven rear wheels share one locked live-axle angular state. Their independent tyre reaction torques are summed, engine torque is split equally, and the front wheels remain independently rotating.
 - Per-wheel service braking remains active. Throttle drives the engine only on definitions with a configured powertrain; the original chassis-only baseline still has no engine.
+- When a track is loaded, each wheel ray resolves the contacted surface collider and passes that surface's grip and rolling-resistance scales into the Fiala tyre model. Roughness is retained in wheel telemetry for future transient effects.
 - Immutable snapshots include per-wheel drive torque and optional engine RPM, net torque, throttle, gear/count, clutch slip/torque, engine state, transmission type and gear-indicator visibility. No temperature telemetry is invented.
 - The frontend/simulation protocol is version 2. `DeterministicSimulation` has a private constructor; use its asynchronous factory so Rapier initialization completes before a world is created.
 - The simulation world uses gravity `(0, -9.81, 0)` and a constant `1 / 120` second scheduler timestep. Rapier WASM stores its timestep parameter in float32; diagnostics expose its rounded readback as well.
@@ -97,8 +98,8 @@ The development server prints its local URL when started. Stop it with Ctrl+C.
 - Input is copied when submitted and latched immediately before a fixed physics tick. The chassis-only foundation records input but does not yet apply vehicle controls.
 - Snapshots are immutable copies. They include tick, simulation time, chassis pose, linear and angular velocity, acceleration, and the input latched for that tick.
 - Rapier handles and the mutable world never cross the package boundary. The renderer cannot mutate authoritative state.
-- Three.js is installed in the web workspace. No renderer or WebGL context is created yet.
-- Track geometry is generated as immutable simulation-package data; visual meshes and Rapier track colliders are deliberately not created in this stage.
+- The web workspace contains a Three.js track scene adapter and a WebGL viewport. It consumes canonical track geometry and owns scene objects/GPU resources; the kart renderer and camera-follow integration remain future work.
+- Track meshes are created only by the web rendering adapter. Static track collision shapes are registered only by the simulation/Rapier adapter. Both are derived from the same immutable canonical geometry and environment feature generator.
 
 ## Deterministic simulation foundation
 
@@ -117,7 +118,7 @@ Each fixed physics tick queries front-left, front-right, rear-left and rear-righ
 
 The service-brake model remains per wheel. For powertrain presets, throttle scales an interpolated engine torque curve; engine RPM follows crankshaft inertia, drag, engine braking, clutch reaction and rev limiting. A centrifugal clutch ramps engagement with engine RPM, while the shifter uses a manual clutch and edge-triggered sequential shifts. Gear 0 is neutral. The locked rear axle has one common rotational state and shares drive torque equally between the rear tyres. Single-speed telemetry hides the gear selector; chassis-only definitions publish no powertrain telemetry.
 
-The three presets are example assumptions, not manufacturer-calibrated specifications. The flat ground is only an integration test surface, not a completed race circuit. There is no independent suspension, tyre thermal evolution, kart-selection UI, track collider integration, Three.js track renderer, AI, or finished kart renderer. The track surface coefficients and engine curves/ratios are starting data that need measured calibration.
+The three kart presets are example assumptions, not manufacturer-calibrated specifications. The temporary flat ground remains the fallback integration surface when no circuit is loaded. Authored circuits now have canonical geometry, Three.js track rendering, and Rapier road/kerb/runoff/barrier colliders with wheel-contact surface lookup. Independent suspension, tyre thermal evolution, kart-selection UI, AI, race sessions and the finished kart renderer remain out of scope. Track coefficients and engine curves/ratios are starting data that need measured calibration.
 
 
 ## Engine and drivetrain foundation
@@ -154,3 +155,25 @@ These are original fictional layouts authored from explicit control-point data, 
 ### Track-core boundaries
 
 The current geometry is a centreline/ribbon representation. It does not create barriers, runoff, kerbs as separate collision bodies, terrain, pit buildings, or decorative scene assets. Self-intersection validation detects near-level XZ crossings of the sampled centreline; grade-separated crossings with at least 1.25 m vertical separation are allowed, and narrow corridor overlaps between otherwise non-crossing centreline segments are not yet exhaustively diagnosed. Projection currently scans the canonical sample segments; spatial acceleration structures can be added if circuit scale or query volume later requires them.
+
+
+## Track rendering and collision adapters
+
+The `TrackViewport` loads the authored Club Circuit for the current development viewport. `TrackSceneRegistry` creates and owns a Three.js scene group per track, rejects duplicate IDs, and disposes all geometries and materials on unload. The renderer builds one continuous multi-material road mesh using the canonical `roadVertices`, `roadVertexNormals` and `roadIndices` without resampling. Road markings, the start/finish checker stripe, sector markings, grass, gravel runoff, painted kerbs, safety barriers, tyre stacks and trackside objects are separate scene features generated from the track's data-driven environment definitions. Hemisphere, ambient and directional lighting are included; the directional light casts shadows.
+
+The simulation remains independent of Three.js. `createTrackColliders` consumes the same `TrackGeometry` and `TrackEnvironmentGeometry`. Surface-grouped Rapier road trimeshes reuse the exact canonical vertex positions and the corresponding subset of canonical triangle indices. Configured runoff and kerbs use generated strips; safety barriers, tyre barriers and trackside objects are static cuboids positioned from canonical track samples. Repeated barrier segments overlap by one canonical sample interval so sampling quantization cannot leave gaps between adjacent collision proxies. Collision groups allow the kart chassis to collide with kerbs/barriers while leaving the tyre-force road query-only for the chassis, avoiding duplicate rigid-body support. Wheel ray queries are registered per surface collider and return the associated `TrackSurfaceDefinition`; grip and rolling resistance are then applied by the tyre model rather than being collapsed into one global friction constant.
+
+`DeterministicSimulationOptions.trackDefinition` loads a circuit during construction. `loadTrack` and `unloadTrack` support explicit lifecycle changes, enforce one registered track at a time, and remove all track colliders on unload. `getTrackGeometry` exposes the canonical immutable geometry for an external renderer adapter. Reset recreates the configured circuit; dispose frees the Rapier world. Three.js resource ownership is separate and lives in `TrackSceneRegistry`.
+
+### Renderer and physics boundaries
+
+| Adapter | Owns | Must not own |
+| --- | --- | --- |
+| `apps/web/src/rendering/track-renderer.ts` | Three.js meshes, materials, scene lights, markings and GPU resource disposal | Canonical geometry generation, wheel physics or Rapier handles |
+| `packages/simulation/src/track/rapier-colliders.ts` | Static Rapier bodies/colliders, collision groups and wheel-query surface registrations | Three.js objects, materials or browser APIs |
+| `packages/simulation/src/track/features.ts` | Deterministic, framework-independent runoff/grass/kerb/barrier feature placement | GPU buffers or Rapier world state |
+
+No new runtime dependency was added. The main menu, kart selection, kart model renderer, AI competitors, lap timing, race sessions, editor, pit buildings and decorative asset pipeline remain out of scope.
+
+
+Track wheel rays allow a bounded 30 mm compliance envelope beyond nominal tyre radius on loaded circuits to avoid losing support during small chassis pitch/roll transients. Contact points and normals still come from the exact Rapier surface hit; the fallback test ground keeps its original contact tolerance.

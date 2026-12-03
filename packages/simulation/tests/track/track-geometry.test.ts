@@ -146,6 +146,15 @@ describe("track definition validation", () => {
     expect(result.errors.some((issue) => issue.code === "self-intersection")).toBe(true);
   });
 
+  it("reports malformed optional environment data without throwing", () => {
+    const malformed = cloneTrack(TRACK_CATALOGUE.clubCircuit, {
+      environment: null,
+    } as unknown as Partial<TrackDefinition>);
+    const result = validateTrackDefinition(malformed);
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((issue) => issue.path === "environment")).toBe(true);
+  });
+
   it("throws a typed error with paths for malformed track data", () => {
     const invalid = cloneTrack(TRACK_CATALOGUE.clubCircuit, { sampleSpacingM: -1 });
     expect(() => assertValidTrackDefinition(invalid)).toThrow(TrackValidationError);

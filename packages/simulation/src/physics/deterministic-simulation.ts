@@ -37,6 +37,16 @@ import {
 import { DEFAULT_FIXED_TIMESTEP_SECONDS, SIMULATION_PROTOCOL_VERSION } from "../protocol";
 import type { SimulationPort } from "../protocol";
 import { initializeRapier } from "./rapier-runtime";
+import type { TrackDefinition, TrackSurfaceDefinition } from "../contracts/track";
+import {
+  createTrackColliders,
+  generateTrackGeometry,
+  TRACK_CHASSIS_COLLISION_GROUPS,
+  TRACK_COLLISION_GROUPS,
+  type TrackColliderSet,
+  type TrackGeometry,
+  type WheelSurfaceCollider,
+} from "../track";
 
 export const SIMULATION_FIXED_TIMESTEP_SECONDS = DEFAULT_FIXED_TIMESTEP_SECONDS;
 export const SIMULATION_GRAVITY: Vec3 = Object.freeze({ x: 0, y: -9.81, z: 0 });
@@ -44,15 +54,23 @@ export const SIMULATION_GRAVITY: Vec3 = Object.freeze({ x: 0, y: -9.81, z: 0 });
 const GROUND_HALF_EXTENTS = Object.freeze({ x: 50, y: 0.5, z: 50 });
 const IDENTITY_QUATERNION: Quaternion = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
 const CONTACT_RAY_EPSILON_M = 0.005;
+/** Small pneumatic-tyre compliance envelope for canonical circuit contact, in metres. */
+const TRACK_TYRE_COMPLIANCE_M = 0.03;
 const WHEEL_CORNERS: readonly WheelCorner[] = [
   "front-left",
   "front-right",
   "rear-left",
   "rear-right",
 ];
-// Collision groups encode membership=1 and filter=0. Wheel rays still query the collider, but the
-// chassis box cannot create a second physical ground-support reaction alongside the tyre forces.
-const CHASSIS_QUERY_ONLY_GROUPS = 0x00010000;
+const FALLBACK_GROUND_SURFACE: TrackSurfaceDefinition = Object.freeze({
+  id: "temporary-ground",
+  displayName: "Temporary integration ground",
+  surfaceType: "concrete",
+  gripScale: 1,
+  rollingResistanceScale: 1,
+  roughnessScale: 1,
+  referenceTemperatureC: 25,
+});
 const SIMULATION_CONSTRUCTION_TOKEN = Symbol("DeterministicSimulation construction token");
 const NEUTRAL_INPUT: InputCommand = Object.freeze({
   steering: 0,
@@ -66,6 +84,8 @@ export interface DeterministicSimulationOptions {
   readonly kartDefinition?: KartDefinition;
   /** Initial world velocity for controlled integration scenarios; defaults to rest. */
   readonly initialLinearVelocityWorldMps?: Vec3;
+  /** Optional authored circuit; when provided, wheel rays query its registered static surfaces. */
+  readonly trackDefinition?: TrackDefinition;
 }
 
 export interface SimulationDiagnostics {
@@ -91,8 +111,6 @@ export interface SimulationFrameResult extends FrameAdvanceResult {
 
 type RapierWorld = InstanceType<typeof RAPIER.World>;
 type RapierRigidBody = ReturnType<RapierWorld["createRigidBody"]>;
-type RapierCollider = ReturnType<RapierWorld["createCollider"]>;
-
 interface MutableWheelState {
   angularVelocityRadPerS: number;
   spinAngleRad: number;
@@ -100,6 +118,7 @@ interface MutableWheelState {
 
 interface WheelTickData {
   readonly kinematics: ReturnType<typeof calculateWheelKinematics>;
+  readonly surface: TrackSurfaceDefinition | null;
   readonly driveTorqueNm: number;
   readonly inContact: boolean;
   readonly contactPointWorldM: Vec3 | null;
@@ -249,11 +268,16 @@ export class DeterministicSimulation implements SimulationPort {
   private readonly clock: FixedStepCoordinator;
   private readonly kart: KartDefinition;
   private readonly initialLinearVelocityWorldMps: Vec3;
+  private configuredTrackDefinition: TrackDefinition | null;
   private powertrainState: PowertrainState | null = null;
   private world: RapierWorld | null = null;
   private chassis: RapierRigidBody | null = null;
-  /** Queryable non-chassis surfaces. The ground is the sole surface collider at this stage. */
-  private wheelQueryColliders: RapierCollider[] = [];
+  private fallbackGroundBody: RapierRigidBody | null = null;
+  private loadedTrackDefinition: TrackDefinition | null = null;
+  private loadedTrackGeometry: TrackGeometry | null = null;
+  private loadedTrackColliders: TrackColliderSet | null = null;
+  /** Environment surfaces are explicit wheel-query targets; the chassis is never in this list. */
+  private wheelQueryColliders: WheelSurfaceCollider[] = [];
   private tick = 0;
   private pendingInput: InputCommand = NEUTRAL_INPUT;
   private latchedInput: InputCommand = NEUTRAL_INPUT;
@@ -278,6 +302,7 @@ export class DeterministicSimulation implements SimulationPort {
     }
 
     this.kart = options.kartDefinition ?? DEFAULT_KART_DEFINITION;
+    this.configuredTrackDefinition = options.trackDefinition ?? null;
     validateKart(this.kart);
     this.powertrainState =
       this.kart.powertrain === undefined ? null : createPowertrainState(this.kart.powertrain);
@@ -310,6 +335,75 @@ export class DeterministicSimulation implements SimulationPort {
 
   get fixedTimestepSeconds(): number {
     return SIMULATION_FIXED_TIMESTEP_SECONDS;
+  }
+
+  /** Current canonical geometry, or null when the simulation has no authored track loaded. */
+  getTrackGeometry(): TrackGeometry | null {
+    return this.loadedTrackGeometry;
+  }
+
+  getLoadedTrackId(): string | null {
+    return this.loadedTrackDefinition?.id ?? null;
+  }
+
+  /** Load one track. A second load is rejected until the current track has been unloaded. */
+  loadTrack(definition: TrackDefinition): TrackGeometry {
+    this.ensureActive();
+    if (this.loadedTrackColliders !== null) {
+      throw new Error("A track is already registered. Unload it before loading another track.");
+    }
+    const world = this.world;
+    if (world === null) throw new Error("The Rapier world is not available.");
+    const geometry = generateTrackGeometry(definition);
+    if (this.fallbackGroundBody !== null) {
+      world.removeRigidBody(this.fallbackGroundBody);
+      this.fallbackGroundBody = null;
+    }
+    try {
+      const colliders = createTrackColliders(world, definition, geometry);
+      this.loadedTrackDefinition = definition;
+      this.loadedTrackGeometry = geometry;
+      this.loadedTrackColliders = colliders;
+      this.wheelQueryColliders = [...colliders.wheelSurfaceColliders];
+      this.configuredTrackDefinition = definition;
+      this.chassis?.setTranslation(this.initialChassisPosition(), true);
+      this.chassis?.setRotation(definition.spawns[0]?.pose.rotation ?? IDENTITY_QUATERNION, true);
+      this.lastAccelerationWorldMps2 = freezeVec3({ x: 0, y: 0, z: 0 });
+      this.latestSnapshot = this.captureInitialSnapshot();
+      this.publishSnapshot(this.latestSnapshot);
+      return geometry;
+    } catch (error) {
+      if (this.loadedTrackColliders !== null) {
+        world.removeRigidBody(this.loadedTrackColliders.body);
+      }
+      this.loadedTrackColliders = null;
+      this.loadedTrackDefinition = null;
+      this.loadedTrackGeometry = null;
+      this.configuredTrackDefinition = null;
+      this.wheelQueryColliders = [];
+      this.createFallbackGround(world);
+      throw error;
+    }
+  }
+
+  /** Remove every collider belonging to the loaded circuit and restore the fallback test ground. */
+  unloadTrack(): boolean {
+    this.ensureActive();
+    const world = this.world;
+    if (world === null || this.loadedTrackColliders === null) return false;
+    world.removeRigidBody(this.loadedTrackColliders.body);
+    this.loadedTrackColliders = null;
+    this.loadedTrackGeometry = null;
+    this.loadedTrackDefinition = null;
+    this.configuredTrackDefinition = null;
+    this.wheelQueryColliders = [];
+    this.createFallbackGround(world);
+    this.chassis?.setTranslation(this.initialChassisPosition(), true);
+    this.chassis?.setRotation(IDENTITY_QUATERNION, true);
+    this.lastAccelerationWorldMps2 = freezeVec3({ x: 0, y: 0, z: 0 });
+    this.latestSnapshot = this.captureInitialSnapshot();
+    this.publishSnapshot(this.latestSnapshot);
+    return true;
   }
 
   setInput(command: InputCommand): void {
@@ -382,7 +476,8 @@ export class DeterministicSimulation implements SimulationPort {
       rapierTimestepSeconds: this.world.timestep,
       gravity: freezeVec3(this.world.gravity),
       rigidBodyCount: 2,
-      colliderCount: 2,
+      colliderCount:
+        this.loadedTrackColliders === null ? 2 : this.loadedTrackColliders.colliderCount + 1,
       wheelCount: 4,
       contactingWheelCount,
       tick: this.tick,
@@ -411,10 +506,18 @@ export class DeterministicSimulation implements SimulationPort {
       0,
     );
     // Spawn just inside the real query tolerance so no unmodeled touchdown impulse is needed.
+    const spawn = this.loadedTrackDefinition?.spawns[0]?.pose;
+    const spawnPosition = spawn?.position ??
+      this.loadedTrackGeometry?.samples[0]?.position ?? {
+        x: 0,
+        y: 0,
+        z: 0,
+      };
+    const roadElevation = this.loadedTrackGeometry?.samples[0]?.position.y ?? 0;
     return {
-      x: 0,
-      y: largestRadius - lowestConfiguredHub + CONTACT_RAY_EPSILON_M * 0.8,
-      z: 0,
+      x: spawnPosition.x,
+      y: roadElevation + largestRadius - lowestConfiguredHub + CONTACT_RAY_EPSILON_M * 0.8,
+      z: spawnPosition.z,
     };
   }
 
@@ -423,15 +526,11 @@ export class DeterministicSimulation implements SimulationPort {
     try {
       world.timestep = SIMULATION_FIXED_TIMESTEP_SECONDS;
 
-      const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-      const groundColliderDesc = RAPIER.ColliderDesc.cuboid(
-        GROUND_HALF_EXTENTS.x,
-        GROUND_HALF_EXTENTS.y,
-        GROUND_HALF_EXTENTS.z,
-      )
-        .setTranslation(0, -GROUND_HALF_EXTENTS.y, 0)
-        .setFriction(1);
-      const groundCollider = world.createCollider(groundColliderDesc, groundBody);
+      if (this.configuredTrackDefinition === null) {
+        this.createFallbackGround(world);
+      } else {
+        this.registerTrackInWorld(world, this.configuredTrackDefinition);
+      }
       const dimensions = this.kart.chassis.dimensions;
       const mass = this.kart.chassis.massKg;
       const length = dimensions.lengthM;
@@ -443,12 +542,12 @@ export class DeterministicSimulation implements SimulationPort {
         z: (mass * (width * width + height * height)) / 12,
       };
       const initialPosition = this.initialChassisPosition();
+      const initialRotation =
+        this.loadedTrackDefinition?.spawns[0]?.pose.rotation ?? IDENTITY_QUATERNION;
       const chassisBody = world.createRigidBody(
-        RAPIER.RigidBodyDesc.dynamic().setTranslation(
-          initialPosition.x,
-          initialPosition.y,
-          initialPosition.z,
-        ),
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(initialPosition.x, initialPosition.y, initialPosition.z)
+          .setRotation(initialRotation),
       );
       const chassisCollider = RAPIER.ColliderDesc.cuboid(
         dimensions.widthM / 2,
@@ -456,15 +555,14 @@ export class DeterministicSimulation implements SimulationPort {
         dimensions.lengthM / 2,
       )
         .setMassProperties(mass, this.kart.chassis.centerOfMassLocalM, inertia, IDENTITY_QUATERNION)
-        .setCollisionGroups(CHASSIS_QUERY_ONLY_GROUPS)
+        .setCollisionGroups(TRACK_CHASSIS_COLLISION_GROUPS)
         .setFriction(0.8);
       world.createCollider(chassisCollider, chassisBody);
 
       chassisBody.setLinvel(this.initialLinearVelocityWorldMps, true);
       this.world = world;
       this.chassis = chassisBody;
-      // Register only environment surfaces for wheel queries; the chassis is never queryable.
-      this.wheelQueryColliders = [groundCollider];
+      // Wheel queries are registered per physical surface and never include the chassis collider.
 
       for (const corner of WHEEL_CORNERS) {
         this.wheelStates[corner].angularVelocityRadPerS =
@@ -487,10 +585,43 @@ export class DeterministicSimulation implements SimulationPort {
     }
   }
 
+  private createFallbackGround(world: RapierWorld): void {
+    const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    const groundCollider = world.createCollider(
+      RAPIER.ColliderDesc.cuboid(
+        GROUND_HALF_EXTENTS.x,
+        GROUND_HALF_EXTENTS.y,
+        GROUND_HALF_EXTENTS.z,
+      )
+        .setTranslation(0, -GROUND_HALF_EXTENTS.y, 0)
+        .setCollisionGroups(TRACK_COLLISION_GROUPS.roadQueryOnly)
+        .setFriction(1),
+      groundBody,
+    );
+    this.fallbackGroundBody = groundBody;
+    this.wheelQueryColliders = [
+      Object.freeze({ collider: groundCollider, surface: FALLBACK_GROUND_SURFACE }),
+    ];
+  }
+
+  private registerTrackInWorld(world: RapierWorld, definition: TrackDefinition): void {
+    const geometry = generateTrackGeometry(definition);
+    const colliders = createTrackColliders(world, definition, geometry);
+    this.loadedTrackDefinition = definition;
+    this.loadedTrackGeometry = geometry;
+    this.loadedTrackColliders = colliders;
+    this.fallbackGroundBody = null;
+    this.wheelQueryColliders = [...colliders.wheelSurfaceColliders];
+  }
+
   private destroyWorld(): void {
     this.world?.free();
     this.world = null;
     this.chassis = null;
+    this.fallbackGroundBody = null;
+    this.loadedTrackDefinition = null;
+    this.loadedTrackGeometry = null;
+    this.loadedTrackColliders = null;
     this.wheelQueryColliders = [];
   }
 
@@ -498,16 +629,22 @@ export class DeterministicSimulation implements SimulationPort {
     hubPositionWorldM: Vec3,
     downDirectionWorld: Vec3,
     radiusM: number,
-  ): { readonly point: Vec3; readonly normal: Vec3 } | null {
+  ): {
+    readonly point: Vec3;
+    readonly normal: Vec3;
+    readonly surface: TrackSurfaceDefinition;
+  } | null {
     const ray = new RAPIER.Ray(hubPositionWorldM, downDirectionWorld);
-    const maxToi = radiusM + CONTACT_RAY_EPSILON_M;
+    const trackCompliance = this.loadedTrackColliders === null ? 0 : TRACK_TYRE_COMPLIANCE_M;
+    const maxToi = radiusM + CONTACT_RAY_EPSILON_M + trackCompliance;
     let nearestTimeOfImpact = Number.POSITIVE_INFINITY;
     let nearestNormal: Vec3 | null = null;
+    let nearestSurface: TrackSurfaceDefinition | null = null;
 
-    // Cast separately against each registered environment shape. The chassis collider is excluded
-    // structurally: it is never added to this private surface-query list.
-    for (const collider of this.wheelQueryColliders) {
-      const intersection = collider.castRayAndGetNormal(ray, maxToi, true);
+    // Cast separately against each registered environment shape. Surface identity is carried by
+    // the collider registration, so contact material never relies on a global friction constant.
+    for (const entry of this.wheelQueryColliders) {
+      const intersection = entry.collider.castRayAndGetNormal(ray, maxToi, true);
       if (intersection === null || intersection.timeOfImpact >= nearestTimeOfImpact) {
         continue;
       }
@@ -522,12 +659,14 @@ export class DeterministicSimulation implements SimulationPort {
 
       nearestTimeOfImpact = intersection.timeOfImpact;
       nearestNormal = normalizeVec3(normal);
+      nearestSurface = entry.surface;
     }
 
-    if (nearestNormal === null) return null;
+    if (nearestNormal === null || nearestSurface === null) return null;
     return {
       point: freezeVec3(ray.pointAt(nearestTimeOfImpact)),
       normal: freezeVec3(nearestNormal),
+      surface: nearestSurface,
     };
   }
 
@@ -565,6 +704,12 @@ export class DeterministicSimulation implements SimulationPort {
       "rear-left": null,
       "rear-right": null,
     };
+    const contactSurfaces: Record<WheelCorner, TrackSurfaceDefinition | null> = {
+      "front-left": null,
+      "front-right": null,
+      "rear-left": null,
+      "rear-right": null,
+    };
     const contactNormals: Record<WheelCorner, Vec3 | null> = {
       "front-left": null,
       "front-right": null,
@@ -585,6 +730,7 @@ export class DeterministicSimulation implements SimulationPort {
       contacts[corner] = contact !== null;
       contactPoints[corner] = contact?.point ?? null;
       contactNormals[corner] = contact?.normal ?? null;
+      contactSurfaces[corner] = contact?.surface ?? null;
       kinematics[corner] = calculateWheelKinematics({
         chassisPositionWorldM: chassisPosition,
         chassisRotationWorld: chassisRotation,
@@ -693,7 +839,10 @@ export class DeterministicSimulation implements SimulationPort {
         peakFrictionCoefficient: tyre.peakFrictionCoefficient,
         longitudinalStiffnessN: effectiveLongitudinalStiffnessN,
         corneringStiffnessNPerRad: effectiveCorneringStiffnessNPerRad,
-        rollingResistanceCoefficient: tyre.rollingResistanceCoefficient,
+        rollingResistanceCoefficient:
+          tyre.rollingResistanceCoefficient *
+          (contactSurfaces[corner]?.rollingResistanceScale ?? 1),
+        surfaceGripScale: contactSurfaces[corner]?.gripScale ?? 1,
       });
 
       if (inContact && normalLoadN > 0) {
@@ -744,6 +893,7 @@ export class DeterministicSimulation implements SimulationPort {
 
       wheelTickData[corner] = Object.freeze({
         kinematics: wheelKinematics,
+        surface: contactSurfaces[corner],
         inContact,
         contactPointWorldM: contactPoints[corner],
         contactNormalWorld: contactNormals[corner],
@@ -875,6 +1025,7 @@ export class DeterministicSimulation implements SimulationPort {
 
       wheelData[corner] = Object.freeze({
         kinematics,
+        surface: contact?.surface ?? null,
         inContact: contact !== null,
         contactPointWorldM: contact?.point ?? null,
         contactNormalWorld: contact?.normal ?? null,
@@ -987,6 +1138,14 @@ export class DeterministicSimulation implements SimulationPort {
             data.contactPointWorldM === null ? null : freezeVec3(data.contactPointWorldM),
           contactNormalWorld:
             data.contactNormalWorld === null ? null : freezeVec3(data.contactNormalWorld),
+          ...(data.surface === null
+            ? {}
+            : {
+                surfaceId: data.surface.id,
+                surfaceGripScale: data.surface.gripScale,
+                rollingResistanceScale: data.surface.rollingResistanceScale,
+                roughnessScale: data.surface.roughnessScale,
+              }),
         });
       }
     }

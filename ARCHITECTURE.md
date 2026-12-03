@@ -1,6 +1,6 @@
 # Simulator Architecture
 
-**Status:** Architecture baseline, workspace, deterministic simulation, four-wheel vehicle dynamics, engine/drivetrain foundation, and framework-independent track geometry core implemented  
+**Status:** Architecture baseline, deterministic vehicle/powertrain simulation, canonical track geometry, Three.js track rendering, and Rapier track collision/surface integration implemented  
 **Scope:** System boundaries, data contracts, implemented simulation stages, validation requirements, and deferred integration work.
 
 ## 1. Repository assessment
@@ -447,7 +447,7 @@ The pure Fiala/brush approximation uses the existing longitudinal stiffness, cor
 
 The existing tyre temperature configuration is retained but no temperature state is integrated or published. Snapshots include deeply frozen per-wheel render poses and wheel-dynamics records with contact, point velocity, resolved wheel velocities, slip, normal load, forces, steering, wheel spin, drive torque and configured tyre dimensions. Powertrain telemetry appears only for definitions that actually configure a powertrain; tyre temperature remains absent.
 
-The baseline coefficients and load-transfer model are starting assumptions rather than a calibrated real-world kart setup. Suspension travel, chassis roll, tyre transient relaxation, camber thrust, track-surface tyre-force integration, powertrain calibration, tyre thermal evolution, track colliders, rendering, and camera integration remain future work.
+The baseline coefficients and load-transfer model are starting assumptions rather than a calibrated real-world kart setup. Suspension travel, chassis roll, tyre transient relaxation, camber thrust, powertrain calibration, tyre thermal evolution and kart camera-follow/rendering remain future work. Canonical track surfaces are now applied at wheel contact using per-collider coefficients.
 
 
 ## 15. Engine, clutch, transmission and locked rear axle
@@ -485,7 +485,7 @@ A snapshot contains `powertrain` telemetry only when its kart definition supplie
 
 ### Model boundaries and calibration
 
-The clutch is an idealized capacity-limited torsional coupling solved once per fixed step; this stage does not model clutch heat/wear, dog-ring impact, shift-cut electronics, chain elasticity/lash, starter/ignition, or a measured engine map. The locked rear axle uses the configured tyre rotational inertias and per-wheel contact reaction torques; it is not a differential or independent suspension. Preset values require comparison with measured engine dynamometer curves, gear ratios and track data before claiming manufacturer-level fidelity. Kart-selection UI, tyre thermal evolution, track collider integration, AI opponents, engine animations and the Three.js kart renderer remain unimplemented. A pure track-definition, geometry and query core is now available as described in Section 16.
+The clutch is an idealized capacity-limited torsional coupling solved once per fixed step; this stage does not model clutch heat/wear, dog-ring impact, shift-cut electronics, chain elasticity/lash, starter/ignition, or a measured engine map. The locked rear axle uses the configured tyre rotational inertias and per-wheel contact reaction torques; it is not a differential or independent suspension. Preset values require comparison with measured engine dynamometer curves, gear ratios and track data before claiming manufacturer-level fidelity. Kart-selection UI, tyre thermal evolution, AI opponents, engine animations, race sessions, lap timing and the Three.js kart renderer remain unimplemented. Track rendering and collider adapters are now available as described in Section 17.
 
 
 ## 16. Track definitions, canonical geometry and queries
@@ -508,7 +508,7 @@ Tangents are calculated from periodic neighbouring samples. A parallel-transport
 
  generateTrackGeometry first validates the definition and returns a deeply frozen TrackGeometry containing track identity/version/length/spacing; ordered centreline samples with cumulative distance, world position, tangent, banked surface normal, lateral axis, banking, left/right/total width and surface ID; left/right edges; interleaved left/right road vertices; per-vertex normals; triangle-list indices including the closing seam; and an immutable surface lookup.
 
-This format contains no React, browser globals, Three.js, Rapier handles, or runtime-specific buffers. A future rendering adapter can convert these vectors and indices to GPU buffers, while a future collider adapter can derive physical road triangles from the same canonical values. Those adapters must not independently resample or redefine the road.
+This format contains no React, browser globals, Three.js, Rapier handles, or runtime-specific buffers. The web renderer converts these canonical vectors and indices to GPU buffers; the simulation's Rapier adapter derives surface-grouped road trimeshes from the same exact vertices and canonical triangle index subsets. Neither adapter independently resamples or redefines the road.
 
 ### Surfaces and queries
 
@@ -530,4 +530,41 @@ Surfaces include asphalt, painted kerb and concrete apron examples. Track layout
 
 ### Limitations and next integration boundary
 
-The current geometry is a closed road ribbon, not a complete venue: barriers, terrain, runoff, pit buildings, decals, scenery, and independent curb geometry are absent. Self-intersection checking tests the sampled centreline in XZ and allows grade-separated crossings; it does not yet perform a complete road-corridor polygon overlap analysis. Nearest-segment projection currently scans canonical samples linearly and can be accelerated with a spatial index if needed. Track surfaces are exposed as data but are not yet wired into the tyre force calculation. No track colliders are added to Rapier, no Three.js rendering or visual assets are created, and no lap timing or race-session behavior is implemented in this stage.
+The current geometry is a closed road ribbon, not a complete venue: barriers, terrain, runoff, pit buildings, decals, scenery, and independent curb geometry are absent. Self-intersection checking tests the sampled centreline in XZ and allows grade-separated crossings; it does not yet perform a complete road-corridor polygon overlap analysis. Nearest-segment projection currently scans canonical samples linearly and can be accelerated with a spatial index if needed. Track surfaces are resolved from the wheel-query collider and their grip and rolling-resistance coefficients are passed into the tyre force calculation. Track colliders and a Three.js track renderer are implemented; kart models, lap timing and race-session behavior remain deferred.
+
+
+## 17. Three.js track renderer, Rapier collision and surface integration
+
+This stage adds separate adapters around the canonical `TrackGeometry`. The simulation package continues to own the track contracts, spline generation, environment feature placement, wheel contact and vehicle forces. Three.js is referenced only by `apps/web`; Rapier colliders are created only inside the simulation package. The two adapters do not call each other and do not create parallel approximations of the road.
+
+### Data-driven environment features
+
+`TrackDefinition.environment` is optional so existing authored definitions and callers remain valid. It provides grass/runoff extents, the surface IDs used by those strips, and an ordered list of feature definitions. Features are located by normalized circuit-distance intervals and side (`left`, `right`, or `both`), then specify the offset from the canonical edge, transverse width, height and longitudinal segment spacing. Supported feature kinds are kerbs, safety barriers, tyre barriers and trackside objects. Marshal posts, light poles and direction signs are represented as trackside object types. Validation checks unique feature IDs, supported kinds/sides, normalized intervals, positive dimensions/spacing and all referenced surface IDs.
+
+`generateTrackEnvironmentGeometry` is pure TypeScript. It consumes `TrackGeometry` samples to build runoff, grass and raised kerb strips and oriented barrier/object segments. Its output is deterministic and independent of rendering or physics runtimes. The same feature output is used by both adapters so positions cannot drift between visuals and colliders.
+
+### Three.js renderer boundary
+
+`apps/web/src/rendering/track-renderer.ts` creates one continuous `BufferGeometry` road mesh. Its position attribute is exactly the canonical road vertex list, its normals are the canonical road normals, and its index buffer is exactly the canonical triangle list. Consecutive segment groups select separate surface materials from `TrackSurfaceDefinition`; no road resampling or index regeneration occurs. Separate geometry renders the environment strips and markings. Kerbs use alternating red/white vertex colors; the start/finish line uses a checker stripe and sector gates receive distinct markings. Repeated barriers, tyre stacks and basic trackside objects are instanced from authored feature segments.
+
+The track scene includes standard physical road/surface materials, grass and gravel runoff materials, ambient/hemisphere/directional lighting and shadow casting. `TrackSceneRegistry` owns root scene groups by track ID and rejects duplicate registration. Unload removes the root and disposes every owned `BufferGeometry` and `Material`; it does not dispose caller-owned renderers, cameras or the surrounding scene. `TrackViewport` demonstrates the adapter with the Club Circuit and orbit controls, but does not implement the full application menu or kart model rendering.
+
+### Rapier collision boundary
+
+`packages/simulation/src/track/rapier-colliders.ts` creates a single fixed rigid body per loaded circuit. Road trimeshes are grouped by contacted surface ID, but all groups use the same full canonical road vertex buffer and exact canonical triangle index entries for the corresponding sample segments. Configured runoff strips and raised kerb strips produce separate wheel-queryable surface colliders. Barriers, tyre barriers and physical trackside objects become oriented static cuboids from the feature-generator positions. Repeated barrier segments overlap by one canonical sample interval, preventing sampling-quantization gaps between adjacent collision proxies.
+
+Collision groups intentionally separate tyre support from chassis-body collision. Road and runoff surfaces are query-only for the chassis because the existing per-wheel tyre model supplies the normal and friction forces; allowing the chassis box to collide with the entire road would double-count support. Kerbs and barriers have reciprocal collision masks with the kart chassis, so they remain physical obstacles. Wheel queries cast against the registered road/runoff/kerb colliders and retain the exact surface definition associated with the nearest hit. On loaded circuits, the query range includes a bounded 30 mm pneumatic-tyre compliance envelope beyond nominal tyre radius to maintain support through small chassis pitch/roll transients; contact points and normals remain the exact Rapier surface hit. The temporary fallback ground retains its original tighter ray range.
+
+### Contact material integration
+
+`queryWheelContact` now returns both the contact point/normal and its `TrackSurfaceDefinition`. For each contacting wheel, the Fiala tyre model receives `surfaceGripScale = surface.gripScale` and `rollingResistanceCoefficient = tyre.rollingResistanceCoefficient * surface.rollingResistanceScale`. The contacted surface ID and grip/rolling-resistance/roughness scales are copied to immutable wheel dynamics telemetry. The fallback ground uses a neutral concrete-like surface definition so the pre-track integration environment continues to behave as before. Roughness is exposed to future transient tyre effects but is not yet a vibration model.
+
+### Track lifecycle
+
+A `trackDefinition` can be supplied when creating `DeterministicSimulation`; geometry is generated and static colliders are registered as part of world creation. `loadTrack` and `unloadTrack` allow explicit changes after construction. Only one track can be loaded at a time: a duplicate/second registration is rejected. Unloading removes the track's fixed rigid body (and every attached collider), clears wheel-query surface references and restores the temporary integration ground. Reset recreates the currently configured track; dispose frees the entire world and all track colliders. `getTrackGeometry` returns immutable canonical data for the separate renderer adapter. The Three.js `TrackSceneRegistry` independently handles GPU resources and scene membership.
+
+### Validation coverage and limitations
+
+Track tests verify the road vertex/index identity consumed by the Rapier adapter, surface-group index accounting, collider registration/removal, duplicate-load protection, wheel ray contact on a generated circuit, material coefficient propagation, and powered kart support while driving. Renderer tests verify canonical position/normal/index parity, surface grouping, environment feature presence, duplicate registration and GPU-resource disposal. Existing wheel, vehicle and powertrain integration tests remain in the same CI run.
+
+The road remains a triangulated closed ribbon. Terrain, physical grass, runoff outside explicitly configured wheel-support strips, guardrail end caps, continuous rail bending, pit buildings and high-detail scenery are not generated. Barriers and trackside objects use repeated oriented cuboids, and kerbs use raised surface meshes; these are useful collision proxies rather than certified safety structures. The track renderer currently previews the Club Circuit, not a full track-selection UI. Shadow casting is enabled, but per-device shadow-map tuning, reflection probes, weather, sky simulation, kart visual assets, AI, lap timing and race sessions remain deferred. No WebGL work is performed by the simulation package, and no Rapier handle crosses into the renderer.
