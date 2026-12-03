@@ -64,7 +64,24 @@ export function App() {
         </aside>
 
         <main className="main-content app-main">
-          <div className="session-area">
+          {activeSection === "home" ? <MainMenuScreen kartId={selectedKart} trackId={selectedTrack} onNavigate={setActiveSection} onStart={startDriving} /> : null}
+          {activeSection === "karts" ? <KartSelectionScreen selected={selectedKart} onSelect={setSelectedKart} onDrive={startDriving} /> : null}
+          {activeSection === "tracks" ? <TrackSelectionScreen selected={selectedTrack} onSelect={setSelectedTrack} onDrive={startDriving} /> : null}
+          {activeSection === "garage" ? <KartGarageScreen kartId={selectedKart} /> : null}
+          {activeSection === "settings" ? <SettingsScreen preferences={preferences} onChange={updatePreferences} /> : null}
+          {activeSection === "telemetry" ? <TelemetryDashboard runtime={runtime} kartId={selectedKart} /> : null}
+          {activeSection === "results" ? <RaceResultsScreen /> : null}
+
+          <div className="session-area" hidden={!showViewport}>
+            {activeSection === "drive" ? (
+              <div className="drive-heading">
+                <div><p className="eyebrow">DRIVING SESSION / {selectedTrack.toUpperCase()}</p><h1>Drive</h1><p>Practice · {runtime?.kartDefinition.displayName ?? "Preparing selected kart"}</p></div>
+                <div className="drive-heading-actions">
+                  <span className="session-chip">FIXED STEP / 120 HZ</span>
+                  <button className="btn secondary" type="button" onClick={() => setActiveSection("pause")}>PAUSE SESSION</button>
+                </div>
+              </div>
+            ) : null}
             <DrivingViewport
               key={selectedKart + ":" + selectedTrack}
               kartId={selectedKart}
@@ -74,23 +91,16 @@ export function App() {
               keyboardBindings={preferences.keyboardBindings}
               gamepadDeadzone={preferences.gamepadDeadzone}
               paused={!simulationActive}
-              hidden={!showViewport}
+              hidden={false}
               onCameraModeChange={handleCameraModeChange}
               onRuntimeReady={handleRuntimeReady}
             />
             {activeSection === "drive" ? (
               <>
-                <div className="drive-heading">
-                  <div><p className="eyebrow">DRIVING SESSION / {selectedTrack.toUpperCase()}</p><h1>Drive</h1><p>Practice · {runtime?.kartDefinition.displayName ?? "Preparing selected kart"}</p></div>
-                  <div className="drive-heading-actions">
-                    <span className="session-chip">FIXED STEP / 120 HZ</span>
-                    <button className="btn secondary" type="button" onClick={() => setActiveSection("pause")}>PAUSE SESSION</button>
-                  </div>
-                </div>
                 <DrivingHud runtime={runtime} kartId={selectedKart} />
                 <div className="status-grid" aria-label="Driving controls and runtime">
                   <div className="status-card"><span className="eyebrow">DRIVING INPUT</span><strong>W / A / S / D or arrow keys</strong></div>
-                  <div className="status-card"><span className="eyebrow">CAMERA</span><strong>C key or cockpit / chase settings</strong></div>
+                  <div className="status-card"><span className="eyebrow">CAMERA</span><strong>C key or camera settings</strong></div>
                   <div className="status-card"><span className="eyebrow">SEQUENTIAL SHIFT</span><strong>Shift / Ctrl · clutch binding configurable</strong></div>
                 </div>
               </>
@@ -103,14 +113,6 @@ export function App() {
               />
             ) : null}
           </div>
-
-          {activeSection === "home" ? <MainMenuScreen kartId={selectedKart} trackId={selectedTrack} onNavigate={setActiveSection} onStart={startDriving} /> : null}
-          {activeSection === "karts" ? <KartSelectionScreen selected={selectedKart} onSelect={setSelectedKart} onDrive={startDriving} /> : null}
-          {activeSection === "tracks" ? <TrackSelectionScreen selected={selectedTrack} onSelect={setSelectedTrack} onDrive={startDriving} /> : null}
-          {activeSection === "garage" ? <KartGarageScreen kartId={selectedKart} /> : null}
-          {activeSection === "settings" ? <SettingsScreen preferences={preferences} onChange={updatePreferences} /> : null}
-          {activeSection === "telemetry" ? <TelemetryDashboard runtime={runtime} kartId={selectedKart} /> : null}
-          {activeSection === "results" ? <RaceResultsScreen /> : null}
         </main>
       </div>
     </div>
