@@ -33,13 +33,18 @@ export function interpolateTorqueCurve(
   }
   assertTorqueCurve(curve);
 
-  if (rpm <= curve[0].rpm) return curve[0].torqueNm;
-  const last = curve[curve.length - 1];
+  const first = curve.at(0);
+  const last = curve.at(-1);
+  if (first === undefined || last === undefined) {
+    throw new RangeError("Engine torque curve cannot be empty.");
+  }
+  if (rpm <= first.rpm) return first.torqueNm;
   if (rpm >= last.rpm) return last.torqueNm;
 
   for (let index = 1; index < curve.length; index += 1) {
     const upper = curve[index];
     const lower = curve[index - 1];
+    if (upper === undefined || lower === undefined) continue;
     if (rpm <= upper.rpm) {
       const fraction = (rpm - lower.rpm) / (upper.rpm - lower.rpm);
       return lower.torqueNm + (upper.torqueNm - lower.torqueNm) * fraction;

@@ -7,7 +7,6 @@ import type {
   SimulationSnapshot,
   Vec3,
   WheelCorner,
-  EngineTelemetry,
   WheelDynamicsSnapshot,
   WheelRenderPose,
   WheelSet,
@@ -471,6 +470,16 @@ export class DeterministicSimulation implements SimulationPort {
         this.wheelStates[corner].angularVelocityRadPerS =
           -this.initialLinearVelocityWorldMps.z / this.kart.wheels[corner].tyre.radiusM;
         this.wheelStates[corner].spinAngleRad = 0;
+      }
+      if (this.kart.powertrain?.transmission.rearAxle === "locked-live-axle") {
+        const meanRearTyreRadiusM =
+          (this.kart.wheels["rear-left"].tyre.radiusM +
+            this.kart.wheels["rear-right"].tyre.radiusM) /
+          2;
+        const sharedAxleSpeed =
+          -this.initialLinearVelocityWorldMps.z / meanRearTyreRadiusM;
+        this.wheelStates["rear-left"].angularVelocityRadPerS = sharedAxleSpeed;
+        this.wheelStates["rear-right"].angularVelocityRadPerS = sharedAxleSpeed;
       }
     } catch (error) {
       world.free();

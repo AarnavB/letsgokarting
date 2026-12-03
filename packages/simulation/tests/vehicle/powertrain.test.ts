@@ -102,18 +102,7 @@ describe("engine torque and rotational state", () => {
       ...rental,
       engine: { ...rental.engine, rotationalInertiaKgM2: 0 },
     } as PowertrainDefinition;
-    expect(() => createPowertrainState(invalid)).not.toThrow();
-    expect(() =>
-      stepPowertrain(
-        invalid,
-        createPowertrainState(invalid),
-        neutralInput(),
-        0,
-        0.064,
-        0,
-        1 / 120,
-      ),
-    ).toThrow(RangeError);
+    expect(() => createPowertrainState(invalid)).toThrow(RangeError);
   });
 });
 

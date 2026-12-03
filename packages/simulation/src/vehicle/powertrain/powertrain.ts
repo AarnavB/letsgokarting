@@ -1,5 +1,4 @@
 import type {
-  EngineDefinition,
   EngineTelemetry,
   GearboxType,
   InputCommand,
@@ -102,7 +101,14 @@ export function validatePowertrainDefinition(definition: PowertrainDefinition): 
     }
     previousRpm = point.rpm;
   }
-  if (engine.torqueCurve[0].rpm > engine.idleRpm || engine.torqueCurve.at(-1)!.rpm < engine.maximumRpm) {
+  const firstTorquePoint = engine.torqueCurve.at(0);
+  const lastTorquePoint = engine.torqueCurve.at(-1);
+  if (
+    firstTorquePoint === undefined ||
+    lastTorquePoint === undefined ||
+    firstTorquePoint.rpm > engine.idleRpm ||
+    lastTorquePoint.rpm < engine.maximumRpm
+  ) {
     throw new RangeError("Engine torque curve must cover idle through maximum RPM.");
   }
 }
@@ -120,6 +126,7 @@ export function getGearboxType(
 export function createPowertrainState(
   definition: PowertrainDefinition,
 ): PowertrainState {
+  validatePowertrainDefinition(definition);
   const transmissionType = getGearboxType(definition.transmission);
   return Object.freeze({
     engineAngularVelocityRadPerS:
@@ -300,7 +307,7 @@ export function createEngineTelemetry(
   const gearCount = definition.transmission.gearRatios.length;
   const selectedRatio =
     state.currentGear > 0
-      ? definition.transmission.gearRatios[state.currentGear - 1] *
+      ? (definition.transmission.gearRatios[state.currentGear - 1] ?? 0) *
         definition.transmission.finalDriveRatio
       : 0;
   const actualClutchSlipRpm =
