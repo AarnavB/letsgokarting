@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { generateTrackGeometry } from "@letsgokarting/simulation";
 import type { KartConfigurationId, TrackCatalogueKey } from "@letsgokarting/simulation";
 import { DrivingRuntime } from "../integration/DrivingRuntime";
 import {
@@ -39,6 +40,8 @@ export function DrivingViewport({
   const cameraRef = useRef<DrivingCameraController | null>(null);
   const inputRef = useRef<KeyboardGamepadInput | null>(null);
   const pausedRef = useRef(paused);
+  const cameraModeRef = useRef(cameraMode);
+  const fovRef = useRef(fov);
   const [rendererError, setRendererError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -47,10 +50,12 @@ export function DrivingViewport({
   }, [paused]);
 
   useEffect(() => {
+    cameraModeRef.current = cameraMode;
     cameraRef.current?.setMode(cameraMode);
   }, [cameraMode]);
 
   useEffect(() => {
+    fovRef.current = fov;
     cameraRef.current?.setFov(fov);
   }, [fov]);
 
@@ -76,7 +81,7 @@ export function DrivingViewport({
     scene.background = new THREE.Color("#91a3a7");
     scene.fog = new THREE.Fog("#91a3a7", 115, 420);
     const registry = new TrackSceneRegistry();
-    const input = new KeyboardGamepadInput({ bindings: keyboardBindings, gamepadDeadzone });
+    const input = new KeyboardGamepadInput();
     inputRef.current = input;
     let fallbackResize: (() => void) | null = null;
 
@@ -163,8 +168,8 @@ export function DrivingViewport({
         kartRenderer = createKartRenderer(runtime.kartDefinition);
         scene.add(kartRenderer.root);
         cameraController = new DrivingCameraController(runtime.kartDefinition, {
-          initialMode: cameraMode,
-          fovDegrees: fov,
+          initialMode: cameraModeRef.current,
+          fovDegrees: fovRef.current,
         });
         cameraRef.current = cameraController;
         const initialSnapshot = runtime.latestSnapshot;
