@@ -117,16 +117,14 @@ describe("Rapier track collision adapter", () => {
 
       const kerb = environment.kerbs[0];
       expect(kerb).toBeDefined();
-      const kerbCentre = kerb!.positions
-        .slice(0, 4)
-        .reduce(
-          (sum, vertex) => ({
-            x: sum.x + vertex.x / 4,
-            y: sum.y + vertex.y / 4,
-            z: sum.z + vertex.z / 4,
-          }),
-          { x: 0, y: 0, z: 0 },
-        );
+      const kerbCentre = kerb!.positions.slice(0, 4).reduce(
+        (sum, vertex) => ({
+          x: sum.x + vertex.x / 4,
+          y: sum.y + vertex.y / 4,
+          z: sum.z + vertex.z / 4,
+        }),
+        { x: 0, y: 0, z: 0 },
+      );
       const kerbBody = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setTranslation(
           kerbCentre.x,
