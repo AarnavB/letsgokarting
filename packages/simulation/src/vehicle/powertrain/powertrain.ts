@@ -32,6 +32,81 @@ export interface PowertrainStepResult {
   readonly transmissionType: GearboxType;
 }
 
+export function validatePowertrainDefinition(definition: PowertrainDefinition): void {
+  const { engine, transmission } = definition;
+  if (
+    !Number.isFinite(engine.rotationalInertiaKgM2) ||
+    engine.rotationalInertiaKgM2 <= 0 ||
+    !Number.isFinite(engine.engineBrakingTorqueNm) ||
+    engine.engineBrakingTorqueNm < 0 ||
+    (engine.dragTorqueNm !== undefined &&
+      (!Number.isFinite(engine.dragTorqueNm) || engine.dragTorqueNm < 0)) ||
+    (engine.dragCoefficientNmPerRadPerS !== undefined &&
+      (!Number.isFinite(engine.dragCoefficientNmPerRadPerS) ||
+        engine.dragCoefficientNmPerRadPerS < 0)) ||
+    (engine.idleControlTorqueNm !== undefined &&
+      (!Number.isFinite(engine.idleControlTorqueNm) || engine.idleControlTorqueNm < 0))
+  ) {
+    throw new RangeError("Engine inertia, drag and braking configuration is invalid.");
+  }
+  if (
+    !Number.isFinite(transmission.finalDriveRatio) ||
+    transmission.finalDriveRatio <= 0 ||
+    !Number.isFinite(transmission.clutchEngagementRpm) ||
+    transmission.clutchEngagementRpm < 0 ||
+    !Number.isFinite(transmission.clutchMaximumTorqueNm) ||
+    transmission.clutchMaximumTorqueNm < 0 ||
+    transmission.gearRatios.length < 1 ||
+    transmission.gearRatios.some((ratio) => !Number.isFinite(ratio) || ratio <= 0)
+  ) {
+    throw new RangeError("Transmission ratios, final drive and clutch configuration are invalid.");
+  }
+  const type = getGearboxType(transmission);
+  if (
+    (type === "single-speed" && transmission.gearRatios.length !== 1) ||
+    (type === "sequential" && transmission.gearRatios.length < 2)
+  ) {
+    throw new RangeError("Gearbox type must agree with the number of configured forward ratios.");
+  }
+  const clutchType =
+    transmission.clutchType ?? (type === "sequential" ? "manual" : "centrifugal");
+  if (
+    clutchType === "centrifugal" &&
+    transmission.clutchFullEngagementRpm !== undefined &&
+    (!Number.isFinite(transmission.clutchFullEngagementRpm) ||
+      transmission.clutchFullEngagementRpm <= transmission.clutchEngagementRpm)
+  ) {
+    throw new RangeError("Centrifugal clutch full-engagement RPM must exceed its engagement RPM.");
+  }
+  if (
+    transmission.drivelineEfficiency !== undefined &&
+    (!Number.isFinite(transmission.drivelineEfficiency) ||
+      transmission.drivelineEfficiency <= 0 ||
+      transmission.drivelineEfficiency > 1)
+  ) {
+    throw new RangeError("Driveline efficiency must be in (0, 1].");
+  }
+  // Validate the complete torque-curve ordering and point values at definition load time.
+  if (engine.torqueCurve.length < 2) {
+    throw new RangeError("Engine torque curve must contain at least two points.");
+  }
+  let previousRpm = Number.NEGATIVE_INFINITY;
+  for (const point of engine.torqueCurve) {
+    if (
+      !Number.isFinite(point.rpm) ||
+      !Number.isFinite(point.torqueNm) ||
+      point.rpm <= previousRpm ||
+      point.torqueNm < 0
+    ) {
+      throw new RangeError("Engine torque curve points must be strictly ordered and non-negative.");
+    }
+    previousRpm = point.rpm;
+  }
+  if (engine.torqueCurve[0].rpm > engine.idleRpm || engine.torqueCurve.at(-1)!.rpm < engine.maximumRpm) {
+    throw new RangeError("Engine torque curve must cover idle through maximum RPM.");
+  }
+}
+
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
 }
@@ -174,11 +249,17 @@ export function stepPowertrain(
   const axleDriveTorqueNm = clutchTorqueNm * gearRatio * efficiency;
   const engineAngularAcceleration =
     (engineTorque.netTorqueNm - clutchTorqueNm) / engine.rotationalInertiaKgM2;
-  const engineAngularVelocityRadPerS = Math.max(
+  let engineAngularVelocityRadPerS = Math.max(
     0,
     priorState.engineAngularVelocityRadPerS + engineAngularAcceleration * timestepSeconds,
   );
-  const postStepRpm = engineAngularVelocityRadPerS * RPM_PER_RADIAN_PER_SECOND;
+  let postStepRpm = engineAngularVelocityRadPerS * RPM_PER_RADIAN_PER_SECOND;
+  // A positive crankshaft acceleration is cut at the configured rev limit. Wheel-driven
+  // overrun is allowed to exceed it, as it would on a mechanically coupled engine.
+  if (!engineTorque.revLimiterActive && engineAngularAcceleration > 0 && postStepRpm > engine.maximumRpm) {
+    engineAngularVelocityRadPerS = engine.maximumRpm * RADIAN_PER_SECOND_PER_RPM;
+    postStepRpm = engine.maximumRpm;
+  }
   const revLimiterHysteresis = engine.revLimiterHysteresisRpm ?? 250;
   const revLimiterActive = engineTorque.revLimiterActive
     ? postStepRpm > engine.maximumRpm - revLimiterHysteresis
@@ -207,17 +288,27 @@ export function createEngineTelemetry(
   definition: PowertrainDefinition,
   state: PowertrainState,
   throttle: number,
+  rearAxleAngularVelocityRadPerS = 0,
 ): EngineTelemetry {
   const transmissionType = getGearboxType(definition.transmission);
   const rpm = state.engineAngularVelocityRadPerS * RPM_PER_RADIAN_PER_SECOND;
   const gearCount = definition.transmission.gearRatios.length;
+  const selectedRatio =
+    state.currentGear > 0
+      ? definition.transmission.gearRatios[state.currentGear - 1] *
+        definition.transmission.finalDriveRatio
+      : 0;
+  const actualClutchSlipRpm =
+    (state.engineAngularVelocityRadPerS -
+      rearAxleAngularVelocityRadPerS * selectedRatio) *
+    RPM_PER_RADIAN_PER_SECOND;
   return Object.freeze({
     rpm,
     torqueNm: state.engineTorqueNm,
     throttle,
     gear: state.currentGear,
     gearCount,
-    clutchSlipRpm: state.clutchSlipRpm,
+    clutchSlipRpm: actualClutchSlipRpm,
     clutchTorqueNm: state.clutchTorqueNm,
     axleTorqueNm: state.axleTorqueNm,
     clutchEngaged: state.clutchEngagement >= 0.5,
