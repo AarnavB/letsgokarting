@@ -27,6 +27,32 @@ describe("DrivingRuntime", () => {
     }
   });
 
+  it("reconfigures the runtime with selected kart and track catalogue entries", async () => {
+    const runtime = await DrivingRuntime.create({
+      kartId: "shifter125",
+      trackId: "technicalCircuit",
+    });
+    runtimes.push(runtime);
+    expect(runtime.kartDefinition.id).toBe("shifter-125");
+    expect(runtime.trackDefinition.id).toBe("technical-circuit");
+    expect(runtime.latestSnapshot.powertrain?.gearIndicatorVisible).toBe(true);
+  });
+
+  it("rate-limits telemetry notifications independently of 120 Hz physics", async () => {
+    const runtime = await DrivingRuntime.create();
+    runtimes.push(runtime);
+    const received: number[] = [];
+    const unsubscribe = runtime.subscribeTelemetry((snapshot) => received.push(snapshot.tick), 10);
+    runtime.setInput({ steering: 0, throttle: 0, brake: 0 });
+    runtime.advanceFrame(0.1);
+    expect(received.length).toBeLessThanOrEqual(2);
+    expect(received[0]).toBe(0);
+    unsubscribe();
+    const count = received.length;
+    runtime.advanceFrame(0.2);
+    expect(received).toHaveLength(count);
+  });
+
   it("sends commands through SimulationPort and advances fixed-step snapshots", async () => {
     const runtime = await DrivingRuntime.create();
     runtimes.push(runtime);
