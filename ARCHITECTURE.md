@@ -1,7 +1,7 @@
 # Simulator Architecture
 
-**Status:** Architecture baseline, workspace, deterministic simulation, four-wheel vehicle dynamics, and engine/drivetrain foundation implemented  
-**Scope:** Documentation and compile-time data contracts only. No runtime physics or game loop is implemented in this change.
+**Status:** Architecture baseline, workspace, deterministic simulation, four-wheel vehicle dynamics, engine/drivetrain foundation, and framework-independent track geometry core implemented  
+**Scope:** System boundaries, data contracts, implemented simulation stages, validation requirements, and deferred integration work.
 
 ## 1. Repository assessment
 
@@ -447,7 +447,7 @@ The pure Fiala/brush approximation uses the existing longitudinal stiffness, cor
 
 The existing tyre temperature configuration is retained but no temperature state is integrated or published. Snapshots include deeply frozen per-wheel render poses and wheel-dynamics records with contact, point velocity, resolved wheel velocities, slip, normal load, forces, steering, wheel spin, drive torque and configured tyre dimensions. Powertrain telemetry appears only for definitions that actually configure a powertrain; tyre temperature remains absent.
 
-The baseline coefficients and load-transfer model are starting assumptions rather than a calibrated real-world kart setup. Suspension travel, chassis roll, tyre transient relaxation, camber thrust, track material lookup, powertrain calibration, tyre thermal evolution, a completed circuit, rendering, and camera integration remain future work.
+The baseline coefficients and load-transfer model are starting assumptions rather than a calibrated real-world kart setup. Suspension travel, chassis roll, tyre transient relaxation, camber thrust, track-surface tyre-force integration, powertrain calibration, tyre thermal evolution, track colliders, rendering, and camera integration remain future work.
 
 
 ## 15. Engine, clutch, transmission and locked rear axle
@@ -485,4 +485,49 @@ A snapshot contains `powertrain` telemetry only when its kart definition supplie
 
 ### Model boundaries and calibration
 
-The clutch is an idealized capacity-limited torsional coupling solved once per fixed step; this stage does not model clutch heat/wear, dog-ring impact, shift-cut electronics, chain elasticity/lash, starter/ignition, or a measured engine map. The locked rear axle uses the configured tyre rotational inertias and per-wheel contact reaction torques; it is not a differential or independent suspension. Preset values require comparison with measured engine dynamometer curves, gear ratios and track data before claiming manufacturer-level fidelity. Kart-selection UI, tyre thermal evolution, track generation, AI opponents, engine animations and the Three.js kart renderer remain unimplemented.
+The clutch is an idealized capacity-limited torsional coupling solved once per fixed step; this stage does not model clutch heat/wear, dog-ring impact, shift-cut electronics, chain elasticity/lash, starter/ignition, or a measured engine map. The locked rear axle uses the configured tyre rotational inertias and per-wheel contact reaction torques; it is not a differential or independent suspension. Preset values require comparison with measured engine dynamometer curves, gear ratios and track data before claiming manufacturer-level fidelity. Kart-selection UI, tyre thermal evolution, track collider integration, AI opponents, engine animations and the Three.js kart renderer remain unimplemented. A pure track-definition, geometry and query core is now available as described in Section 16.
+
+
+## 16. Track definitions, canonical geometry and queries
+
+The existing TrackDefinition, TrackControlPoint, TrackSurfaceDefinition, TrackGateDefinition, TrackSectorDefinition and TrackSpawnDefinition contracts are the only track data model. They are extended additively with an optional semantic surfaceType; physical behavior continues to come from the configured grip, rolling-resistance, roughness and reference-temperature coefficients. No competing track schema was introduced.
+
+### Validation
+
+validateTrackDefinition returns immutable path-specific errors and warnings. It validates non-empty track/surface IDs, version and coordinate-system tags, target sample spacing (0.25–5 m), at least four ordered control points, finite centreline positions, positive left/right widths, elevation limits and adjacent grade, banking limits, valid surface references and physical coefficient ranges. It also checks the implicit closing segment, tangent continuity at the seam, repeated adjacent control points, and non-adjacent near-level XZ spline intersections. Crossings separated vertically by at least 1.25 m are treated as grade-separated and are allowed.
+
+Start/finish and sector gates must have unique IDs, finite endpoints, adequate span, a midpoint near the centreline, a forward normal aligned with the racing direction, and an endpoint axis that crosses the road rather than running along it. Spawn slots must have unique IDs, finite positions, non-zero finite quaternions, forward headings, and positions inside the local road boundary/elevation allowance. validateTrackCatalogue enforces track ID uniqueness across a set; assertValidTrackDefinition throws TrackValidationError and retains all issues for callers that require fail-fast behavior.
+
+### Spline sampling and reference frames
+
+The geometry system is pure TypeScript under packages/simulation/src/track. A closed centripetal Catmull-Rom/Hermite spline interpolates the 3D centreline and smooths width/banking without scalar overshoot. The circuit is implicitly closed from the final control point to point zero; callers do not repeat the first point at the end. A deterministic dense lookup is accumulated into arc length, then binary-searched to resample at constant spacing. The final spacing is length / ceil(length / requestedSpacing) and therefore never exceeds the configured spacing.
+
+Tangents are calculated from periodic neighbouring samples. A parallel-transport frame moves laterally from sample to sample using the minimal rotation between successive tangents, avoiding Frenet-frame flips through straight sections and corners. The residual roll accumulated after one complete loop is distributed around the circuit, closing the lateral frame at the start/finish seam. Banking rotates the lateral and surface-normal axes around the forward tangent; variable left and right widths are then applied independently to construct the road boundaries.
+
+### Canonical immutable geometry
+
+ generateTrackGeometry first validates the definition and returns a deeply frozen TrackGeometry containing track identity/version/length/spacing; ordered centreline samples with cumulative distance, world position, tangent, banked surface normal, lateral axis, banking, left/right/total width and surface ID; left/right edges; interleaved left/right road vertices; per-vertex normals; triangle-list indices including the closing seam; and an immutable surface lookup.
+
+This format contains no React, browser globals, Three.js, Rapier handles, or runtime-specific buffers. A future rendering adapter can convert these vectors and indices to GPU buffers, while a future collider adapter can derive physical road triangles from the same canonical values. Those adapters must not independently resample or redefine the road.
+
+### Surfaces and queries
+
+The surface lookup resolves a sample's surface ID to its immutable TrackSurfaceDefinition, exposing grip scale, rolling resistance scale, roughness scale and reference temperature. surfaceType is optional descriptive metadata (asphalt, painted, concrete, gravel, grass or custom); no coefficient is inferred from the type and no tyre-force formula is modified by this feature.
+
+The query API includes sampleTrackAtDistance, findNearestTrackSegments, projectPositionOntoTrack, calculateLongitudinalTrackDistance, calculateLateralOffset, isWithinTrackBoundaries, resolveSurfaceAtProjection and resolveSurfaceAtPosition. All consume generated canonical geometry. Distance sampling wraps around the closed loop; longitudinal distance is positive and forward modulo the circuit length; lateral offset is positive to the right and negative to the left.
+
+### Original authored catalogue
+
+TRACK_CATALOGUE includes three fictional, hand-authored layouts with distinct corner sequences, explicit straights, braking zones, width changes, gates and grid rows:
+
+| Circuit | Approx. length | Target spacing | Grid slots | Layout intent |
+| --- | ---: | ---: | ---: | --- |
+| Club Circuit | 272 m | 0.75 m | 8 | Mid-length club layout with a flowing double-apex and compact hairpin. |
+| Grand Circuit | 543 m | 0.90 m | 12 | Extended circuit with a long straight, sweepers, downhill zone and elevation profile. |
+| Technical Circuit | 177 m | 0.50 m | 8 | Compact sequence of linked corners, short transitions and low-speed rotation. |
+
+Surfaces include asphalt, painted kerb and concrete apron examples. Track layouts and their dimensions are original simulation data, not replicas or scans of existing tracks. These coefficient and geometry values are plausible authored starting points, not surveyed or physically calibrated facility data.
+
+### Limitations and next integration boundary
+
+The current geometry is a closed road ribbon, not a complete venue: barriers, terrain, runoff, pit buildings, decals, scenery, and independent curb geometry are absent. Self-intersection checking tests the sampled centreline in XZ and allows grade-separated crossings; it does not yet perform a complete road-corridor polygon overlap analysis. Nearest-segment projection currently scans canonical samples linearly and can be accelerated with a spatial index if needed. Track surfaces are exposed as data but are not yet wired into the tyre force calculation. No track colliders are added to Rapier, no Three.js rendering or visual assets are created, and no lap timing or race-session behavior is implemented in this stage.
