@@ -25,21 +25,6 @@ const WHEELS: readonly { corner: WheelCorner; short: string }[] = [
   { corner: "rear-right", short: "RR" },
 ];
 
-function useTelemetrySnapshot(runtime: DrivingRuntime | null) {
-  const [snapshot, setSnapshot] = useState<SimulationSnapshot | null>(
-    () => runtime?.latestSnapshot ?? null,
-  );
-  useMemo(() => {
-    if (!runtime) setSnapshot(null);
-    else setSnapshot(runtime.latestSnapshot);
-  }, [runtime]);
-  useMemo(() => {
-    if (!runtime) return undefined;
-    return runtime.subscribeTelemetry(setSnapshot, 10);
-  }, [runtime]);
-  return snapshot;
-}
-
 function Metric({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
     <div className="metric-tile">
