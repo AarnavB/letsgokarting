@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   generateTrackGeometry,
   KART_CONFIGURATIONS,
@@ -303,16 +303,6 @@ export function SettingsScreen({
   );
 }
 
-export function useRuntimeTelemetry(runtime: DrivingRuntime | null) {
-  const [snapshot, setSnapshot] = useState<SimulationSnapshot | null>(
-    () => runtime?.latestSnapshot ?? null,
-  );
-  // Reset the displayed sample synchronously when the active simulation changes.
-  if (runtime && snapshot === null) setSnapshot(runtime.latestSnapshot);
-  if (!runtime && snapshot !== null) setSnapshot(null);
-  return { snapshot, setSnapshot };
-}
-
 export function DrivingHud({
   runtime,
   kartId,
@@ -320,13 +310,14 @@ export function DrivingHud({
   runtime: DrivingRuntime | null;
   kartId: KartConfigurationId;
 }) {
-  const snapshot = useMemo(() => runtime?.latestSnapshot ?? null, [runtime]);
-  const [telemetry, setTelemetry] = useState(snapshot);
+  const [telemetry, setTelemetry] = useState<SimulationSnapshot | null>(
+    () => runtime?.latestSnapshot ?? null,
+  );
   // The runtime listener is deliberately 10 Hz while physics continues at 120 Hz.
-  useMemo(() => {
+  useEffect(() => {
     if (!runtime) {
       setTelemetry(null);
-      return undefined;
+      return;
     }
     setTelemetry(runtime.latestSnapshot);
     return runtime.subscribeTelemetry(setTelemetry, 10);
@@ -365,8 +356,11 @@ export function DrivingHud({
 
 export function TelemetryDashboard({ runtime, kartId }: { runtime: DrivingRuntime | null; kartId: KartConfigurationId }) {
   const [snapshot, setSnapshot] = useState<SimulationSnapshot | null>(() => runtime?.latestSnapshot ?? null);
-  useMemo(() => {
-    if (!runtime) { setSnapshot(null); return undefined; }
+  useEffect(() => {
+    if (!runtime) {
+      setSnapshot(null);
+      return;
+    }
     setSnapshot(runtime.latestSnapshot);
     return runtime.subscribeTelemetry(setSnapshot, 10);
   }, [runtime]);
