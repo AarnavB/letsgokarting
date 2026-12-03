@@ -4,3 +4,7 @@ export * from "./steering/ackermann";
 export * from "./wheels/kinematics";
 export * from "./wheels/load-transfer";
 export * from "./tyres/fiala-tyre";
+export * from "./kart-configurations";
+export * from "./powertrain/engine";
+export * from "./powertrain/powertrain";
+export * from "./powertrain/locked-rear-axle";

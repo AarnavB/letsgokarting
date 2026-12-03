@@ -4,7 +4,7 @@ import {
   SIMULATION_FIXED_TIMESTEP_SECONDS,
   type DeterministicSimulation,
 } from "../../src/physics";
-import { DEFAULT_KART_DEFINITION } from "../../src/vehicle";
+import { DEFAULT_KART_DEFINITION, KART_CONFIGURATIONS } from "../../src/vehicle";
 
 const activeSimulations: DeterministicSimulation[] = [];
 
@@ -230,6 +230,100 @@ describe("four-wheel Rapier integration", () => {
     );
     expect(snapshot?.wheelDynamics?.["front-left"]).not.toHaveProperty("temperatureC");
     expect(snapshot?.telemetry).toBeUndefined();
+  });
+
+  it("drives the chassis from rental engine torque and reports real single-speed telemetry", async () => {
+    const simulation = await createSimulation({
+      kartDefinition: KART_CONFIGURATIONS.rentalFourStroke,
+    });
+    const initial = simulation.getLatestSnapshot();
+    expect(initial?.powertrain?.rpm).toBeCloseTo(
+      KART_CONFIGURATIONS.rentalFourStroke.powertrain!.engine.idleRpm,
+      6,
+    );
+    expect(initial?.powertrain?.gearCount).toBe(1);
+    expect(initial?.powertrain?.gearIndicatorVisible).toBe(false);
+
+    let maximumRearDriveTorqueNm = 0;
+    for (let tick = 0; tick < 240; tick += 1) {
+      simulation.setInput({ steering: 0, throttle: 1, brake: 0 });
+      advanceTicks(simulation, 1);
+      const wheels = simulation.getLatestSnapshot()?.wheelDynamics;
+      maximumRearDriveTorqueNm = Math.max(
+        maximumRearDriveTorqueNm,
+        wheels?.["rear-left"].driveTorqueNm ?? 0,
+        wheels?.["rear-right"].driveTorqueNm ?? 0,
+      );
+    }
+
+    const final = simulation.getLatestSnapshot();
+    expect(final?.powertrain?.rpm).toBeGreaterThan(initial?.powertrain?.rpm ?? 0);
+    expect(final?.powertrain?.torqueNm).toBeGreaterThan(0);
+    expect(final?.powertrain?.gear).toBe(1);
+    expect(final?.powertrain?.gearIndicatorVisible).toBe(false);
+    expect(maximumRearDriveTorqueNm).toBeGreaterThan(0);
+    expect(
+      Math.hypot(final?.linearVelocityWorldMps.x ?? 0, final?.linearVelocityWorldMps.z ?? 0),
+    ).toBeGreaterThan(0.5);
+    expect(final?.wheelDynamics?.["rear-left"].angularVelocityRadPerS).toBe(
+      final?.wheelDynamics?.["rear-right"].angularVelocityRadPerS,
+    );
+    expect(final?.wheelDynamics?.["rear-left"].driveTorqueNm).toBe(
+      final?.wheelDynamics?.["rear-right"].driveTorqueNm,
+    );
+  });
+
+  it("shifts a sequential shifter kart from neutral using clutch input", async () => {
+    const simulation = await createSimulation({
+      kartDefinition: KART_CONFIGURATIONS.shifter125,
+    });
+    const initial = simulation.getLatestSnapshot();
+    expect(initial?.powertrain?.gear).toBe(0);
+    expect(initial?.powertrain?.gearCount).toBe(6);
+    expect(initial?.powertrain?.gearIndicatorVisible).toBe(true);
+
+    simulation.setInput({ steering: 0, throttle: 0, brake: 0, shiftUp: true, clutch: 1 });
+    advanceTicks(simulation, 1);
+    expect(simulation.getLatestSnapshot()?.powertrain?.gear).toBe(1);
+
+    // A held shift button is edge-triggered and cannot skip several gears.
+    advanceTicks(simulation, 2);
+    expect(simulation.getLatestSnapshot()?.powertrain?.gear).toBe(1);
+
+    simulation.setInput({ steering: 0, throttle: 0.8, brake: 0, shiftUp: false, clutch: 0 });
+    advanceTicks(simulation, 60);
+    const snapshot = simulation.getLatestSnapshot();
+    expect(snapshot?.powertrain?.rpm).toBeGreaterThan(0);
+    expect(snapshot?.powertrain?.clutchSlipRpm).toBeDefined();
+    expect(snapshot?.wheelDynamics?.["rear-left"].angularVelocityRadPerS).toBe(
+      snapshot?.wheelDynamics?.["rear-right"].angularVelocityRadPerS,
+    );
+    expect(snapshot?.wheelDynamics?.["rear-left"].driveTorqueNm).toBeCloseTo(
+      snapshot?.wheelDynamics?.["rear-right"].driveTorqueNm ?? 0,
+      8,
+    );
+  });
+
+  it("replays the same powertrain inputs deterministically", async () => {
+    const first = await createSimulation({
+      kartDefinition: KART_CONFIGURATIONS.rentalFourStroke,
+    });
+    const second = await createSimulation({
+      kartDefinition: KART_CONFIGURATIONS.rentalFourStroke,
+    });
+
+    for (let tick = 0; tick < 120; tick += 1) {
+      const throttle = tick < 80 ? 1 : 0.25;
+      const brake = tick >= 100 ? 0.15 : 0;
+      const input = { steering: tick < 60 ? 0.1 : -0.1, throttle, brake };
+      first.setInput(input);
+      second.setInput(input);
+      first.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
+      second.advanceFrame(SIMULATION_FIXED_TIMESTEP_SECONDS);
+    }
+
+    expect(first.getLatestSnapshot()).toEqual(second.getLatestSnapshot());
+    expect(Object.isFrozen(first.getLatestSnapshot()?.powertrain)).toBe(true);
   });
 
   it("resets wheel spin and dynamics and remains disposable", async () => {

@@ -27,6 +27,12 @@ import {
   transformPoint,
   wheelSteeringRotation,
   DEFAULT_KART_DEFINITION,
+  createPowertrainState,
+  createEngineTelemetry,
+  integrateLockedRearAxle,
+  stepPowertrain,
+  validatePowertrainDefinition,
+  type PowertrainState,
 } from "../vehicle";
 import { DEFAULT_FIXED_TIMESTEP_SECONDS, SIMULATION_PROTOCOL_VERSION } from "../protocol";
 import type { SimulationPort } from "../protocol";
@@ -94,6 +100,7 @@ interface MutableWheelState {
 
 interface WheelTickData {
   readonly kinematics: ReturnType<typeof calculateWheelKinematics>;
+  readonly driveTorqueNm: number;
   readonly inContact: boolean;
   readonly contactPointWorldM: Vec3 | null;
   readonly contactNormalWorld: Vec3 | null;
@@ -124,10 +131,17 @@ function normalizeInput(command: InputCommand): InputCommand {
   if (![command.steering, command.throttle, command.brake].every(Number.isFinite)) {
     throw new RangeError("Input values must be finite.");
   }
+  const clutch = command.clutch;
+  if (clutch !== undefined && !Number.isFinite(clutch)) {
+    throw new RangeError("Clutch input must be finite.");
+  }
   return Object.freeze({
     steering: Math.max(-1, Math.min(1, command.steering)),
     throttle: Math.max(0, Math.min(1, command.throttle)),
     brake: Math.max(0, Math.min(1, command.brake)),
+    ...(command.shiftUp === undefined ? {} : { shiftUp: Boolean(command.shiftUp) }),
+    ...(command.shiftDown === undefined ? {} : { shiftDown: Boolean(command.shiftDown) }),
+    ...(clutch === undefined ? {} : { clutch: Math.max(0, Math.min(1, clutch)) }),
   });
 }
 
@@ -210,11 +224,24 @@ function validateKart(kart: KartDefinition): void {
   ) {
     throw new RangeError("Maximum per-wheel brake torque cannot be negative.");
   }
+  if (kart.powertrain !== undefined) {
+    validatePowertrainDefinition(kart.powertrain);
+    if (
+      !kart.wheels["rear-left"].driven ||
+      !kart.wheels["rear-right"].driven ||
+      kart.wheels["front-left"].driven ||
+      kart.wheels["front-right"].driven
+    ) {
+      throw new RangeError(
+        "The configured rear live axle requires two driven rear wheels and two non-driven front wheels.",
+      );
+    }
+  }
 }
 
 /**
- * Four-wheel rigid-chassis simulation. The chassis is the only dynamic Rapier body; every wheel has
- * an independent ray contact, kinematics, tyre force, angular speed and spin state.
+ * Four-wheel rigid-chassis simulation. Every wheel has independent contact, kinematics and tyre
+ * forces. Powertrain karts couple both driven rear wheels to one solid-axle rotational state.
  */
 export class DeterministicSimulation implements SimulationPort {
   readonly protocolVersion = SIMULATION_PROTOCOL_VERSION;
@@ -222,6 +249,7 @@ export class DeterministicSimulation implements SimulationPort {
   private readonly clock: FixedStepCoordinator;
   private readonly kart: KartDefinition;
   private readonly initialLinearVelocityWorldMps: Vec3;
+  private powertrainState: PowertrainState | null = null;
   private world: RapierWorld | null = null;
   private chassis: RapierRigidBody | null = null;
   /** Queryable non-chassis surfaces. The ground is the sole surface collider at this stage. */
@@ -251,6 +279,8 @@ export class DeterministicSimulation implements SimulationPort {
 
     this.kart = options.kartDefinition ?? DEFAULT_KART_DEFINITION;
     validateKart(this.kart);
+    this.powertrainState =
+      this.kart.powertrain === undefined ? null : createPowertrainState(this.kart.powertrain);
     const initialVelocity = options.initialLinearVelocityWorldMps ?? { x: 0, y: 0, z: 0 };
     if (![initialVelocity.x, initialVelocity.y, initialVelocity.z].every(Number.isFinite)) {
       throw new RangeError("Initial chassis velocity must be finite.");
@@ -315,6 +345,8 @@ export class DeterministicSimulation implements SimulationPort {
     this.pendingInput = NEUTRAL_INPUT;
     this.latchedInput = NEUTRAL_INPUT;
     this.lastAccelerationWorldMps2 = Object.freeze({ x: 0, y: 0, z: 0 });
+    this.powertrainState =
+      this.kart.powertrain === undefined ? null : createPowertrainState(this.kart.powertrain);
     this.createWorld();
     this.latestSnapshot = this.captureInitialSnapshot();
     this.publishSnapshot(this.latestSnapshot);
@@ -439,6 +471,15 @@ export class DeterministicSimulation implements SimulationPort {
           -this.initialLinearVelocityWorldMps.z / this.kart.wheels[corner].tyre.radiusM;
         this.wheelStates[corner].spinAngleRad = 0;
       }
+      if (this.kart.powertrain?.transmission.rearAxle === "locked-live-axle") {
+        const meanRearTyreRadiusM =
+          (this.kart.wheels["rear-left"].tyre.radiusM +
+            this.kart.wheels["rear-right"].tyre.radiusM) /
+          2;
+        const sharedAxleSpeed = -this.initialLinearVelocityWorldMps.z / meanRearTyreRadiusM;
+        this.wheelStates["rear-left"].angularVelocityRadPerS = sharedAxleSpeed;
+        this.wheelStates["rear-right"].angularVelocityRadPerS = sharedAxleSpeed;
+      }
     } catch (error) {
       world.free();
       this.wheelQueryColliders = [];
@@ -498,6 +539,7 @@ export class DeterministicSimulation implements SimulationPort {
     }
 
     this.latchedInput = this.pendingInput;
+    const dt = SIMULATION_FIXED_TIMESTEP_SECONDS;
     const chassisPosition = chassis.translation();
     const chassisRotation = chassis.rotation();
     const linearVelocity = chassis.linvel();
@@ -586,7 +628,13 @@ export class DeterministicSimulation implements SimulationPort {
     chassis.resetTorques(true);
     const wheelTickData = {} as Record<WheelCorner, WheelTickData>;
     const maximumBrakeTorque = this.kart.brakes?.maximumWheelTorqueNm ?? 0;
-    const dt = SIMULATION_FIXED_TIMESTEP_SECONDS;
+    const lockedRearAxle = this.kart.powertrain?.transmission.rearAxle === "locked-live-axle";
+    const tyreReactionTorques: Record<WheelCorner, number> = {
+      "front-left": 0,
+      "front-right": 0,
+      "rear-left": 0,
+      "rear-right": 0,
+    };
 
     for (const corner of WHEEL_CORNERS) {
       const definition = this.kart.wheels[corner];
@@ -666,26 +714,33 @@ export class DeterministicSimulation implements SimulationPort {
       }
 
       const wheelState = this.wheelStates[corner];
-      const rollingDirection =
-        Math.abs(wheelState.angularVelocityRadPerS) > 1e-4
-          ? Math.sign(wheelState.angularVelocityRadPerS)
-          : Math.sign(wheelKinematics.longitudinalVelocityMps);
-      const brakeTorque = maximumBrakeTorque * this.latchedInput.brake * rollingDirection;
-      const tyreReactionTorque = -tyreForces.longitudinalForceN * tyre.radiusM;
-      const angularAcceleration = (tyreReactionTorque - brakeTorque) / tyre.rotationalInertiaKgM2;
-      let nextAngularVelocity = wheelState.angularVelocityRadPerS + angularAcceleration * dt;
-      if (
-        this.latchedInput.brake > 0 &&
-        rollingDirection !== 0 &&
-        nextAngularVelocity * rollingDirection < 0
-      ) {
-        nextAngularVelocity = 0;
+      const tyreReactionTorqueNm = -tyreForces.longitudinalForceN * tyre.radiusM;
+      tyreReactionTorques[corner] = tyreReactionTorqueNm;
+
+      // A configured live rear axle is advanced once below as a single angular degree of
+      // freedom. The front pair and non-powertrain baseline kart retain independent wheel spin.
+      if (!lockedRearAxle || corner === "front-left" || corner === "front-right") {
+        const rollingDirection =
+          Math.abs(wheelState.angularVelocityRadPerS) > 1e-4
+            ? Math.sign(wheelState.angularVelocityRadPerS)
+            : Math.sign(wheelKinematics.longitudinalVelocityMps);
+        const brakeTorque = maximumBrakeTorque * this.latchedInput.brake * rollingDirection;
+        const angularAcceleration =
+          (tyreReactionTorqueNm - brakeTorque) / tyre.rotationalInertiaKgM2;
+        let nextAngularVelocity = wheelState.angularVelocityRadPerS + angularAcceleration * dt;
+        if (
+          this.latchedInput.brake > 0 &&
+          rollingDirection !== 0 &&
+          nextAngularVelocity * rollingDirection < 0
+        ) {
+          nextAngularVelocity = 0;
+        }
+        wheelState.angularVelocityRadPerS = nextAngularVelocity;
+        wheelState.spinAngleRad += nextAngularVelocity * dt;
+        wheelState.spinAngleRad =
+          ((((wheelState.spinAngleRad + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) -
+          Math.PI;
       }
-      wheelState.angularVelocityRadPerS = nextAngularVelocity;
-      wheelState.spinAngleRad += nextAngularVelocity * dt;
-      wheelState.spinAngleRad =
-        ((((wheelState.spinAngleRad + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) -
-        Math.PI;
 
       wheelTickData[corner] = Object.freeze({
         kinematics: wheelKinematics,
@@ -696,6 +751,74 @@ export class DeterministicSimulation implements SimulationPort {
         steerAngleRad: steeringByCorner[corner],
         longitudinalForceN: tyreForces.longitudinalForceN,
         lateralForceN: tyreForces.lateralForceN,
+        driveTorqueNm: 0,
+      });
+    }
+
+    if (lockedRearAxle) {
+      const rearLeftDefinition = this.kart.wheels["rear-left"];
+      const rearRightDefinition = this.kart.wheels["rear-right"];
+      const rearAxleAngularVelocityRadPerS =
+        (this.wheelStates["rear-left"].angularVelocityRadPerS +
+          this.wheelStates["rear-right"].angularVelocityRadPerS) /
+        2;
+      const rearAxleInertiaKgM2 =
+        rearLeftDefinition.tyre.rotationalInertiaKgM2 +
+        rearRightDefinition.tyre.rotationalInertiaKgM2;
+      const tyreReactionTorqueNm =
+        tyreReactionTorques["rear-left"] + tyreReactionTorques["rear-right"];
+      const rearBrakeTorqueNm = maximumBrakeTorque * this.latchedInput.brake * 2;
+      const brakeDirection =
+        Math.abs(rearAxleAngularVelocityRadPerS) > 1e-6
+          ? Math.sign(rearAxleAngularVelocityRadPerS)
+          : Math.sign(-tyreReactionTorqueNm);
+      const rearAxleExternalTorqueNm = tyreReactionTorqueNm - rearBrakeTorqueNm * brakeDirection;
+
+      let axleDriveTorqueNm = 0;
+      if (this.kart.powertrain !== undefined && this.powertrainState !== null) {
+        const powertrainStep = stepPowertrain(
+          this.kart.powertrain,
+          this.powertrainState,
+          this.latchedInput,
+          rearAxleAngularVelocityRadPerS,
+          rearAxleInertiaKgM2,
+          rearAxleExternalTorqueNm,
+          dt,
+        );
+        this.powertrainState = powertrainStep.state;
+        axleDriveTorqueNm = powertrainStep.axleDriveTorqueNm;
+      }
+
+      const axleResult = integrateLockedRearAxle({
+        angularVelocityRadPerS: rearAxleAngularVelocityRadPerS,
+        driveTorqueNm: axleDriveTorqueNm,
+        leftTyreReactionTorqueNm: tyreReactionTorques["rear-left"],
+        rightTyreReactionTorqueNm: tyreReactionTorques["rear-right"],
+        serviceBrakeTorqueNm: rearBrakeTorqueNm,
+        rotationalInertiaKgM2: rearAxleInertiaKgM2,
+        timestepSeconds: dt,
+      });
+      const nextSpinAngle =
+        ((((this.wheelStates["rear-left"].spinAngleRad +
+          axleResult.angularVelocityRadPerS * dt +
+          Math.PI) %
+          (2 * Math.PI)) +
+          2 * Math.PI) %
+          (2 * Math.PI)) -
+        Math.PI;
+
+      this.wheelStates["rear-left"].angularVelocityRadPerS = axleResult.angularVelocityRadPerS;
+      this.wheelStates["rear-right"].angularVelocityRadPerS = axleResult.angularVelocityRadPerS;
+      this.wheelStates["rear-left"].spinAngleRad = nextSpinAngle;
+      this.wheelStates["rear-right"].spinAngleRad = nextSpinAngle;
+
+      wheelTickData["rear-left"] = Object.freeze({
+        ...wheelTickData["rear-left"],
+        driveTorqueNm: axleResult.leftDriveTorqueNm,
+      });
+      wheelTickData["rear-right"] = Object.freeze({
+        ...wheelTickData["rear-right"],
+        driveTorqueNm: axleResult.rightDriveTorqueNm,
       });
     }
 
@@ -759,6 +882,7 @@ export class DeterministicSimulation implements SimulationPort {
         steerAngleRad,
         longitudinalForceN: 0,
         lateralForceN: 0,
+        driveTorqueNm: 0,
       });
     }
 
@@ -824,6 +948,7 @@ export class DeterministicSimulation implements SimulationPort {
           corner,
           tyreRadiusM: definition.tyre.radiusM,
           tyreWidthM: definition.tyre.widthM,
+          driveTorqueNm: 0,
           inContact: false,
           normalLoadN: 0,
           angularVelocityRadPerS: state.angularVelocityRadPerS,
@@ -845,6 +970,7 @@ export class DeterministicSimulation implements SimulationPort {
           corner,
           tyreRadiusM: definition.tyre.radiusM,
           tyreWidthM: definition.tyre.widthM,
+          driveTorqueNm: data.driveTorqueNm,
           inContact: data.inContact,
           normalLoadN: data.normalLoadN,
           angularVelocityRadPerS: state.angularVelocityRadPerS,
@@ -878,6 +1004,18 @@ export class DeterministicSimulation implements SimulationPort {
       input: this.latchedInput,
       wheels: freezeWheelSet(renderPoses),
       wheelDynamics: freezeWheelSet(wheelDynamics),
+      ...(this.kart.powertrain !== undefined && this.powertrainState !== null
+        ? {
+            powertrain: createEngineTelemetry(
+              this.kart.powertrain,
+              this.powertrainState,
+              this.latchedInput.throttle,
+              (this.wheelStates["rear-left"].angularVelocityRadPerS +
+                this.wheelStates["rear-right"].angularVelocityRadPerS) /
+                2,
+            ),
+          }
+        : {}),
     });
   }
 
