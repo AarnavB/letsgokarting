@@ -210,7 +210,7 @@ describe("live driving HUD telemetry", () => {
 
   it("shows a no-live-data state instead of inventing instrument values", () => {
     render(<DrivingHud runtime={null} kartId="rentalFourStroke" />);
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getAllByText("—").length).toBeGreaterThan(1);
     expect(screen.getByText("THERMAL MODEL PENDING")).toBeInTheDocument();
   });
 });
