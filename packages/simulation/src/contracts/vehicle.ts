@@ -11,7 +11,7 @@ export interface ChassisDefinition {
   readonly dimensions: KartDimensions;
   /** Chassis-local center of mass, in meters. */
   readonly centerOfMassLocalM: Vec3;
-  /** Optional measured yaw inertia; otherwise derive from mass distribution. */
+  /** Optional measured yaw inertia; otherwise derive from the chassis envelope. */
   readonly yawInertiaKgM2?: number;
 }
 
@@ -31,10 +31,12 @@ export interface TyreDefinition {
   readonly massKg: number;
   readonly rotationalInertiaKgM2: number;
   readonly peakFrictionCoefficient: number;
+  /** Longitudinal brush stiffness in newtons per unit slip ratio. */
   readonly longitudinalStiffnessN: number;
   readonly corneringStiffnessNPerRad: number;
   readonly rollingResistanceCoefficient: number;
   readonly referenceLoadN: number;
+  /** Reserved for the later tyre thermal model; no temperature is simulated yet. */
   readonly optimalTemperatureC: number;
   readonly minimumOperatingTemperatureC: number;
   readonly maximumOperatingTemperatureC: number;
@@ -49,6 +51,11 @@ export interface WheelDefinition {
   readonly steerable: boolean;
   readonly driven: boolean;
   readonly tyre: TyreDefinition;
+}
+
+export interface BrakeDefinition {
+  /** Maximum service-brake torque applied independently at each wheel for brake input 1. */
+  readonly maximumWheelTorqueNm: number;
 }
 
 export interface TorquePoint {
@@ -85,5 +92,8 @@ export interface KartDefinition {
   readonly chassis: ChassisDefinition;
   readonly steering: SteeringDefinition;
   readonly wheels: WheelSet<WheelDefinition>;
-  readonly powertrain: PowertrainDefinition;
+  /** Optional until the dedicated powertrain stage is implemented. */
+  readonly powertrain?: PowertrainDefinition;
+  /** Service brakes are modeled independently; engine and drivetrain torque are not. */
+  readonly brakes?: BrakeDefinition;
 }
