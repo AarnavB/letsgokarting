@@ -477,6 +477,28 @@ export class DeterministicSimulation implements SimulationPort {
     );
     if (intersection === null) return null;
 
+    if (
+      !Number.isFinite(intersection.normal.x) ||
+      !Number.isFinite(intersection.normal.y) ||
+      !Number.isFinite(intersection.normal.z) ||
+      Math.hypot(
+        intersection.normal.x,
+        intersection.normal.y,
+        intersection.normal.z,
+      ) <= 1e-12
+    ) {
+      throw new Error(
+        `Invalid Rapier wheel normal: ${JSON.stringify({
+          normal: intersection.normal,
+          timeOfImpact: intersection.timeOfImpact,
+          rayOrigin: ray.origin,
+          rayDirection: ray.dir,
+          hitPoint: ray.pointAt(intersection.timeOfImpact),
+          chassisPosition: chassis.translation(),
+        })}`,
+      );
+    }
+
     return {
       point: freezeVec3(ray.pointAt(intersection.timeOfImpact)),
       normal: normalizeVec3(intersection.normal),
